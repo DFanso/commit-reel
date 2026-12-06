@@ -58,7 +58,7 @@ pub fn still(s: &Stats, out: &Path) -> Result<()> {
 }
 
 pub fn video(s: &Stats, fps: u32, music: Option<&Path>, out: &Path) -> Result<Timings> {
-    let part = PathBuf::from(format!("{}.part", out.display()));
+    let part = part_path(out);
     match video_to(s, fps, music, &part) {
         Ok(t) => finish(&part, out).map(|_| t),
         Err(e) => {
@@ -66,6 +66,17 @@ pub fn video(s: &Stats, fps: u32, music: Option<&Path>, out: &Path) -> Result<Ti
             Err(e)
         }
     }
+}
+
+fn part_path(out: &Path) -> PathBuf {
+    let mut p = out.as_os_str().to_owned();
+    p.push(".part");
+    PathBuf::from(p)
+}
+
+/// Relative paths get a `./` prefix so a name starting with `-` isn't read as an option.
+fn ffmpeg_path(p: &Path) -> PathBuf {
+    if p.is_relative() { Path::new(".").join(p) } else { p.to_path_buf() }
 }
 
 /// Move the finished `.part` file to `out`; if that fails, remove the `.part` file too.
@@ -93,14 +104,18 @@ fn video_to(s: &Stats, fps: u32, music: Option<&Path>, part: &Path) -> Result<Ti
         .arg(fps.to_string())
         .args(["-i", "-"]);
     if let Some(m) = music {
+        // map explicitly: a music file with a video stream must not become the output video
         cmd.args(["-stream_loop", "-1", "-i"])
-            .arg(m)
+            .arg(ffmpeg_path(m))
+            .args(["-map", "0:v:0", "-map", "1:a:0"])
             .arg("-af")
             .arg(format!("afade=t=out:st={}:d=2", total - 2.0))
             .args(["-c:a", "aac", "-b:a", "192k", "-shortest"]);
+    } else {
+        cmd.args(["-map", "0:v:0"]);
     }
     cmd.args(["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-f", "mp4"])
-        .arg(part)
+        .arg(ffmpeg_path(part))
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
@@ -189,6 +204,13 @@ mod tests {
     }
 
     #[test]
+    fn part_path_appends_and_dash_is_safe() {
+        assert_eq!(part_path(Path::new("a/b.mp4")), PathBuf::from("a/b.mp4.part"));
+        assert_eq!(ffmpeg_path(Path::new("-x.mp4")), PathBuf::from("./-x.mp4"));
+        assert_eq!(ffmpeg_path(Path::new("/tmp/-x.mp4")), PathBuf::from("/tmp/-x.mp4"));
+    }
+
+    #[test]
     fn rename_moves_part() {
         let d = tempfile::tempdir().unwrap();
         let part = d.path().join("out.mp4.part");
@@ -214,5 +236,33 @@ mod tests {
         let a = dark(125) as f64;
         let b = dark(100) as f64;
         assert!((a - b).abs() / b > 0.10, "125%={a} 100%={b}");
+    }
+
+    #[test]
+    fn music_with_video_stream_is_ignored() {
+        use std::process::Command;
+        if Command::new("ffmpeg").arg("-version").output().is_err() {
+            eprintln!("ffmpeg absent, skipping");
+            return;
+        }
+        let d = tempfile::tempdir().unwrap();
+        let music = d.path().join("music.mp4");
+        let ok = Command::new("ffmpeg")
+            .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=1200x2100:rate=2:duration=2", "-f", "lavfi", "-i", "sine=duration=2", "-c:v", "libx264", "-c:a", "aac", "-shortest"])
+            .arg(&music)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "could not generate test music");
+        let stats = crate::stats::Stats::load("fixtures/sample.json").unwrap();
+        let out = d.path().join("out.mp4");
+        video(&stats, 1, Some(&music), &out).unwrap();
+        let probe = Command::new("ffprobe")
+            .args(["-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0"])
+            .arg(&out)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&probe.stdout);
+        assert_eq!(text.trim(), "1080,1920", "{text}");
     }
 }

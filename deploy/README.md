@@ -11,7 +11,7 @@ Compose project `commit-reel`.
 ## Env files (secrets, split per service)
 Never commit these; both are mode 600 (`chmod 600`), owned by root.
 - `/opt/commit-reel/api.env` (reel-api only): `GITHUB_TOKEN`, `TURNSTILE_SECRET`, optional `ALLOWED_ORIGINS`, `TURNSTILE_HOSTNAME`, `TURNSTILE_VERIFY_URL`, `RENDER_TIMEOUT_SECS`, `DATA_CAP_GB`.
-- `/opt/commit-reel/tunnel.env` (cloudflared-reel only): `TUNNEL_TOKEN`. cloudflared reads it from its environment, so the token never appears in the command line or `docker inspect` args, and no `--env-file` is needed.
+- `/opt/commit-reel/tunnel.env` (cloudflared-reel only): `TUNNEL_TOKEN`. cloudflared reads it from its environment, so the token never appears in the command line (argv/`Cmd`), and no `--env-file` is needed. It is still visible in `docker inspect` Config.Env to anyone with Docker access (root on acer).
 
 ## Data directory (HDD)
     sudo mkdir -p /srv/share/commit-reel/data && sudo chown 10001:10001 /srv/share/commit-reel/data
@@ -26,7 +26,7 @@ Rendered files are large and short-lived, so they go on the HDD, not the root SS
 1. `docker compose -p commit-reel -f deploy/compose.yml down`
 2. Delete the `wrapped` DNS record.
 3. `cloudflared tunnel delete commit-reel`
-4. `rm -rf /srv/share/commit-reel`
+4. `rm -rf /srv/share/commit-reel` (this deletes all cached renders)
 
 ## Local testing
 Cloudflare's always-pass test secret `1x0000000000000000000000000000000AA` returns hostname `example.com` (verified), so for local tests set `TURNSTILE_HOSTNAME=example.com`. Locally use `RENDER_CMD="/app/commit-reel --data /fixtures/sample.json --fps 2"` with `-v fixtures:/fixtures:ro` and music `off`.

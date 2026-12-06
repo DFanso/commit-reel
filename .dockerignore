@@ -3,3 +3,5 @@ reference
 out
 *.mp4
 .git
+.env*
+.superpowers

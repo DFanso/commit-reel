@@ -20,7 +20,6 @@
 - Header label text is `YEAR IN CODE`. No "git-wrapped.com", "Creem", ad, or UI-control elements anywhere.
 - Palette: lime `#d4ff3a`, green `#39d353`, blue `#2f3bff`, pink `#ff4fb0`, orange `#ff6a1f`, lavender `#c9b8ff`, black `#0b0b0b`, cream `#f3f1ec`.
 - Slide durations (s): year 4.5, intro 6.0, streak/commits/month/day/stars/languages 12.6 each, summary 10.0. Total 96.1 s; transitions overlap the slide boundaries and add no time.
-- Every commit message ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` (the user asked for this in this repo).
 
 ## Review Focus
 

@@ -75,7 +75,7 @@ Kevin MacLeod and licensed under CC BY 4.0, so if you publish a video made with
 them, credit them:
 
 - "Laserpack" by Kevin MacLeod (https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1800018), licensed under CC BY 4.0
-- "On My Way" by Kevin MacLeod (https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600062), licensed under CC BY 4.0
+- "Porch Swing Days - faster" by Kevin MacLeod (https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100716), licensed under CC BY 4.0
 - "Almost Bliss" by Kevin MacLeod (https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1900015), licensed under CC BY 4.0
 
 The files are trimmed to 120 seconds with a short fade-out. Details are in

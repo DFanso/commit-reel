@@ -141,12 +141,20 @@ fn top_languages(repos: &[Repo]) -> Vec<Lang> {
         .collect()
 }
 
+/// Last day counted for the report: `today`, but never past Dec 31 of `year`.
+fn range_end(year: i32, today: NaiveDate) -> NaiveDate {
+    match NaiveDate::from_ymd_opt(year, 12, 31) {
+        Some(last) => today.min(last),
+        None => today,
+    }
+}
+
 fn build_grid(raw: &RawData) -> Vec<[u8; 7]> {
     let Some(start) = NaiveDate::from_ymd_opt(raw.year, 1, 1) else {
         return Vec::new();
     };
     let levels: HashMap<NaiveDate, u8> = raw.days.iter().map(|d| (d.date, d.level)).collect();
-    let end = raw.today;
+    let end = range_end(raw.year, raw.today);
     if end < start {
         return Vec::new();
     }
@@ -167,7 +175,7 @@ impl Stats {
         let commits: u32 = raw.days.iter().map(|d| d.count).sum();
 
         let elapsed = NaiveDate::from_ymd_opt(raw.year, 1, 1)
-            .map(|s| (raw.today - s).num_days() + 1)
+            .map(|s| (range_end(raw.year, raw.today) - s).num_days() + 1)
             .unwrap_or(1)
             .max(1);
         let avg_per_day = commits as f32 / elapsed as f32;
@@ -297,6 +305,23 @@ mod tests {
         let days = vec![day(d(2026, 1, 2), 60), day(d(2026, 1, 9), 40)];
         let s = Stats::from_raw(&raw(2026, d(2026, 1, 10), days, vec![]));
         assert_eq!(s.avg_per_day, 10.0);
+    }
+
+    #[test]
+    fn past_year_average_uses_full_year() {
+        let days = vec![day(d(2025, 3, 1), 365)];
+        let s = Stats::from_raw(&raw(2025, d(2026, 12, 6), days, vec![]));
+        assert_eq!(s.avg_per_day, 1.0);
+    }
+
+    #[test]
+    fn past_year_grid_stops_at_dec_31() {
+        let s = Stats::from_raw(&raw(2025, d(2026, 12, 6), vec![], vec![]));
+        // 2025: Jan 1 is Wednesday (3), Dec 31 is Wednesday: 3 + 365 = 368 cells = 53 weeks.
+        assert_eq!(s.grid.len(), 53);
+        let last = s.grid[52];
+        assert_eq!(last[3], 0);
+        assert_eq!(last[4..], [255, 255, 255]);
     }
 
     #[test]

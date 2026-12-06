@@ -24,6 +24,9 @@
   --t-h2: 2.125rem;
 
   --gutter: 16px;
+  /* Side padding that also clears notches / rounded corners in landscape. */
+  --pad-l: max(var(--gutter), env(safe-area-inset-left));
+  --pad-r: max(var(--gutter), env(safe-area-inset-right));
   --r-lg: 28px;
   --r-md: 16px;
   --r-sm: 10px;
@@ -42,7 +45,9 @@ body {
   font-size: var(--t-body);
   line-height: 1.5;
   overflow-x: hidden;
+  overflow-x: clip;
   min-height: 100vh;
+  min-height: 100svh;
   display: flex;
   flex-direction: column;
 }
@@ -68,7 +73,7 @@ a:hover { color: var(--lime); }
 
 /* ---------- Header: story bars as the step indicator ---------- */
 .top {
-  padding: 14px var(--gutter) 0;
+  padding: max(14px, env(safe-area-inset-top)) var(--pad-r) 0 var(--pad-l);
   max-width: 1200px; width: 100%; margin: 0 auto;
 }
 .steps {
@@ -99,10 +104,10 @@ a:hover { color: var(--lime); }
 .layout {
   flex: 1;
   width: 100%; max-width: 1200px; margin: 0 auto;
-  padding: 28px var(--gutter) 40px;
+  padding: 24px var(--pad-r) 40px var(--pad-l);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
+  gap: 20px;
   align-content: start;
 }
 
@@ -110,15 +115,15 @@ a:hover { color: var(--lime); }
   margin: 0;
   font-weight: 900;
   font-variation-settings: "wdth" 125;
-  font-size: clamp(2.6rem, 11.5vw, 5.75rem);
+  font-size: clamp(2.25rem, 10.6vw, 5.75rem);
   line-height: 0.92;
   letter-spacing: -0.02em;
   max-width: 11ch;
   text-wrap: balance;
 }
 .lede {
-  margin: 16px 0 0;
-  font-size: var(--t-lead);
+  margin: 12px 0 0;
+  font-size: clamp(var(--t-body), 4.4vw, var(--t-lead));
   line-height: 1.4;
   max-width: 34ch;
   color: var(--cream);
@@ -148,15 +153,18 @@ a:hover { color: var(--lime); }
 .input-wrap:focus-within { border-color: var(--lime); }
 .at {
   padding-left: 16px;
-  font-weight: 800; font-size: var(--t-h3); color: var(--muted);
+  font-weight: 800; font-size: var(--t-h3); line-height: 1; color: var(--muted);
   font-variation-settings: "wdth" 125;
+  pointer-events: none;
 }
 .input-wrap input {
   flex: 1; min-width: 0;
   border: 0; background: transparent; color: var(--cream);
-  font: inherit; font-weight: 800; font-size: var(--t-h3);
+  font: inherit; font-weight: 800; font-size: var(--t-h3); line-height: 1.2;
   font-variation-settings: "wdth" 125;
+  min-height: 56px;
   padding: 12px 16px 12px 4px;
+  border-radius: 0; -webkit-appearance: none; appearance: none;
 }
 .input-wrap input::placeholder { color: #7a7973; }
 .input-wrap input:focus { outline: none; }
@@ -167,8 +175,8 @@ a:hover { color: var(--lime); }
 .chip {
   position: relative;
   display: flex; flex-direction: column; justify-content: space-between;
-  min-height: 72px;
-  padding: 12px 14px;
+  min-height: 64px;
+  padding: 10px 14px;
   border-radius: var(--r-md);
   border: 2px solid var(--edge);
   cursor: pointer;
@@ -176,7 +184,7 @@ a:hover { color: var(--lime); }
 }
 .chip input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .chip-name { font-weight: 800; font-size: var(--t-lead); font-variation-settings: "wdth" 115; line-height: 1.1; }
-.chip-meta { font-family: var(--mono); font-size: var(--t-label); color: var(--muted); }
+.chip-meta { font-family: var(--mono); font-size: 0.8125rem; color: var(--muted); }
 .chip:hover { border-color: #57564f; }
 .chip:has(input:focus-visible) { outline: 3px solid var(--cream); outline-offset: 3px; }
 .chip:has(input:checked) { color: var(--ink); }
@@ -188,8 +196,10 @@ a:hover { color: var(--lime); }
 
 .verify { margin: 0 0 20px; }
 
-/* Turnstile renders its own 300x65 iframe here; reserve the space so nothing jumps. */
+/* Turnstile renders a 65 px tall iframe here (flexible: 100% wide, min 300 px);
+   reserve the space so nothing jumps. */
 .turnstile-slot { min-height: 65px; max-width: 100%; }
+.turnstile-slot iframe { display: block; max-width: none; }
 
 .form-msg { margin: 0 0 12px; font-family: var(--mono); font-size: var(--t-small); color: var(--muted); min-height: 1.5em; }
 .form-msg.is-error { color: var(--pink); }
@@ -204,6 +214,8 @@ a:hover { color: var(--lime); }
   font-variation-settings: "wdth" 125;
   text-decoration: none; cursor: pointer;
   transition: transform .1s, background-color .15s;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 .btn:active { transform: translateY(1px); }
 .btn-primary { background: var(--lime); color: var(--ink); }
@@ -226,7 +238,7 @@ a:hover { color: var(--lime); }
   display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 16px; align-items: end;
 }
 .job-poster img {
-  width: 112px; height: auto; aspect-ratio: 9 / 16; display: block;
+  width: 112px; height: auto; aspect-ratio: 9 / 16; display: block; object-fit: cover;
   border-radius: var(--r-sm); border: 1px solid var(--edge); background: #161615;
 }
 .job-actions { display: flex; flex-direction: column; gap: 10px; }
@@ -364,12 +376,13 @@ body:not([data-state="idle"]) .intro h1 { font-size: clamp(2rem, 9vw, 3.5rem); }
 /* ---------- Footer ---------- */
 .foot {
   width: 100%; max-width: 1200px; margin: 0 auto;
-  padding: 24px var(--gutter) 88px;
+  padding: 24px var(--pad-r) max(32px, calc(16px + env(safe-area-inset-bottom))) var(--pad-l);
   border-top: 1px solid var(--edge);
   display: grid; gap: 16px;
   font-family: var(--mono); font-size: var(--t-label); line-height: 1.6; color: var(--muted);
 }
 .foot p { margin: 0; }
+.foot p, .foot li { overflow-wrap: anywhere; }
 .foot-note { color: var(--cream); }
 .foot-head { color: var(--cream); margin-bottom: 4px !important; }
 .foot li a:last-child { white-space: nowrap; }
@@ -377,6 +390,82 @@ body:not([data-state="idle"]) .intro h1 { font-size: clamp(2rem, 9vw, 3.5rem); }
 .foot-repo { display: grid; gap: 4px; align-content: start; }
 .foot-built { color: var(--cream); }
 .foot-built a { color: var(--lime); }
+
+/* ---------- Phones and tablets (single column) ---------- */
+@media (max-width: 899px) {
+  .top .brand { margin-bottom: 12px; }
+  .steps .step-name { font-size: 0.6875rem; }
+
+  /* Job states: a short heading, no lede. */
+  body:not([data-state="idle"]) .intro h1 { font-size: clamp(1.75rem, 8vw, 2.75rem); }
+
+  /* The stage is a compact card sized by its content rather than a fixed 440 px block. */
+  .stage { min-height: 0; }
+  .slide { position: relative; inset: auto; padding: 20px; }
+  .slide-foot { margin-top: 14px; }
+
+  /* idle: a short banner under the form ("2026" on one line). */
+  .slide-year { margin-top: 10px; font-size: 27cqi; line-height: 0.85; }
+  .slide-year br { display: none; }
+  .slide-idle .grid { margin-top: 16px; grid-template-columns: repeat(7, 16px); gap: 4px; }
+  .slide-idle .grid i { width: 16px; height: 16px; border-radius: 3px; }
+  .tile { right: -16px; bottom: 22px; width: 84px; height: 84px; border-radius: 14px; box-shadow: 4px 4px 0 var(--ink); }
+  .slide-idle .slide-foot { font-size: var(--t-body); }
+
+  /* queued / rendering: a status card, not a poster. */
+  .slide-big { margin-top: 14px; font-size: 30cqi; }
+  .slide-rendering .slide-big { font-size: 28cqi; }
+  .queue-row { margin-top: 12px; }
+  .queue-row span { width: 28px; height: 28px; border-radius: 6px; }
+  .meter span { height: 20px; }
+
+  /* error: message first, then the form. */
+  .slide-error-msg { margin-top: 18px; font-size: clamp(1.75rem, 11cqi, 3rem); }
+
+  /* done: the preview fits the screen, 9:16, at most ~70% of the visible viewport tall. */
+  body[data-state="done"] .stage {
+    width: min(100%, calc(70vh * 9 / 16));
+    width: min(100%, calc(70svh * 9 / 16));
+    justify-self: center;
+  }
+  body[data-state="done"] .slide-done { position: absolute; inset: 0; }
+
+  /* Job panel: name + small poster thumbnail on one row, full-width actions below. */
+  body[data-state="queued"] .job,
+  body[data-state="rendering"] .job,
+  body[data-state="done"] .job {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 16px;
+    align-items: start;
+  }
+  .job-who { grid-column: 1; grid-row: 1; }
+  .job-meta { grid-column: 1; grid-row: 2; }
+  .job-poster { display: contents; }
+  .job-poster img, .poster-wait {
+    grid-column: 2; grid-row: 1 / span 3;
+    width: 64px;
+  }
+  .poster-wait-text { grid-column: 1; grid-row: 3; margin-top: 12px; align-self: start; }
+  .job-actions { grid-column: 1 / -1; grid-row: 4; margin-top: 16px; }
+  .job-login { font-size: clamp(1.5rem, 7vw, var(--t-h2)); }
+}
+
+/* Narrow phones: keep the 300 px Turnstile iframe inside the panel at 360 px. */
+@media (max-width: 399px) {
+  :root { --gutter: 12px; }
+  .panel { padding: 16px 12px; border-radius: 22px; }
+  .chip { padding: 10px 12px; }
+  .chip-name { font-size: 1.125rem; }
+}
+
+/* Tablets: a centred column, and the chips fit on one row. */
+@media (min-width: 600px) and (max-width: 899px) {
+  .top, .layout, .foot { max-width: 640px; }
+  .intro h1 { font-size: clamp(3rem, 8.6vw, 4.5rem); }
+  .music-grid { grid-template-columns: repeat(4, 1fr); }
+  .slide-year { font-size: 22cqi; }
+}
 
 /* ---------- Desktop ---------- */
 @media (min-width: 900px) {

@@ -83,20 +83,23 @@ pub fn render(s: &Stats, t: f32) -> String {
     let p = ease_out_cubic(prog(t, 2.7, 0.6));
     let (cx, cy) = (x + w / 2.0, y + h / 2.0);
     out += &svg::group(
-        &format!("translate({} {}) rotate({rot} {cx} {cy})", lerp(260.0, 0.0, p), lerp(300.0, 0.0, p)),
+        &format!("translate({} {}) rotate({rot} {cx} {cy})", lerp(520.0, 0.0, p), lerp(620.0, 0.0, p)),
         1.0,
         &svg::rect(x, y, w, h, 64.0, col),
     );
 
     // handle + edition
     let p = ease_out_cubic(prog(t, 0.8, 0.5));
-    let ms = style(Family::Mono, 600, 100.0, 26.0, Anchor::Start, "#0b0b0b", 3.0);
-    let ed = style(Family::Mono, 600, 100.0, 26.0, Anchor::Start, "#0b0b0b", 3.5);
+    let handle = format!("@{}", s.login);
+    let hls = 2.4;
+    let hsize = fonts::fit(&handle, Family::Mono, 700, 100.0, 32.0, 560.0 - hls * handle.chars().count() as f32);
+    let ms = style(Family::Mono, 700, 100.0, hsize, Anchor::Start, "#0b0b0b", hls);
+    let ed = style(Family::Mono, 600, 100.0, 26.0, Anchor::Start, "#0b0b0b", 6.0);
     out += &svg::group(
         "",
         p,
-        &(svg::text(84.0, 1733.0, &ms, &format!("@{}", s.login))
-            + &svg::text(84.0, 1789.0, &ed, &format!("{} EDITION", s.year))),
+        &(svg::text(84.0, 1733.0, &ms, &handle)
+            + &svg::group("", 0.6, &svg::text(84.0, 1789.0, &ed, &format!("{} EDITION", s.year)))),
     );
     out
 }
@@ -127,6 +130,30 @@ mod tests {
         assert!(doc.contains(">Hey,<"));
         assert!(doc.contains(&svg::esc("A <b> & Co.")));
         assert!(doc.contains(&format!("@{}", s.login)) && doc.contains("EDITION"));
+    }
+
+    #[test]
+    fn intro_tile_hidden_before_beat() {
+        let s = sample();
+        let (x, y, w, h, ..) = corner_tile(Slide::Intro);
+        let _ = (w, h);
+        let doc = render(&s, 2.5);
+        // translate offset must push the tile fully off the 1080x1920 frame
+        let tr = doc.rsplit("translate(").next().unwrap();
+        let mut it = tr.split(|c| c == ' ' || c == ')').take(2).map(|v| v.parse::<f32>().unwrap());
+        let (dx, dy) = (it.next().unwrap(), it.next().unwrap());
+        assert!(x + dx >= 1080.0 || y + dy >= 1920.0);
+    }
+
+    #[test]
+    fn intro_long_name_and_login_fit() {
+        let mut s = Stats::load("fixtures/extreme.json").unwrap();
+        s.avatar.clear();
+        let name = format!("{}.", s.display_name);
+        let size = fonts::fit(&name, Family::Display, 900, 100.0, 190.0, NAME_BOX);
+        assert!(fonts::measure(&name, Family::Display, 900, 100.0, size) <= NAME_BOX + 0.5);
+        let doc = svg::doc(&render(&s, 6.0));
+        usvg::Tree::from_str(&doc, &usvg::Options { fontdb: fonts::db().clone(), ..Default::default() }).unwrap();
     }
 
     #[test]

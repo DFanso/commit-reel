@@ -64,7 +64,13 @@ fn secs(d: Duration) -> String {
     format!("{:.1}s", d.as_secs_f32())
 }
 
+/// GitHub opened in 2008, so there is no activity before that.
+const FIRST_YEAR: i32 = 2008;
+
 fn check_year(year: i32, today: chrono::NaiveDate) -> Result<()> {
+    if year < FIRST_YEAR {
+        bail!("year {year} is before GitHub existed (pick {FIRST_YEAR} or later)");
+    }
     if year > today.year() {
         bail!("year {year} hasn't happened yet");
     }
@@ -190,11 +196,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn future_year_is_rejected() {
+    fn out_of_range_years_are_rejected() {
         let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 6).unwrap();
         assert!(check_year(2026, today).is_ok());
         assert!(check_year(2020, today).is_ok());
         let e = check_year(2027, today).unwrap_err().to_string();
         assert_eq!(e, "year 2027 hasn't happened yet");
+        assert!(check_year(2008, today).is_ok());
+        let e = check_year(2007, today).unwrap_err().to_string();
+        assert_eq!(e, "year 2007 is before GitHub existed (pick 2008 or later)");
     }
 }

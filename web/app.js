@@ -339,10 +339,17 @@
     }
   }
 
+  // "@name", "github.com/name" and a pasted profile or repo URL all mean "name".
+  function cleanLogin(value) {
+    const v = value.trim();
+    const m = v.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([^\/?#\s]+)(?:[\/?#].*)?$/i);
+    return (m ? m[1] : v).replace(/^@/, "");
+  }
+
   async function submit(e) {
     e.preventDefault();
     if (sending || !token) return;
-    const login = loginInput.value.trim().replace(/^@/, "");
+    const login = cleanLogin(loginInput.value);
     const music = (form.querySelector('input[name="music"]:checked') || {}).value || "techno";
     if (!LOGIN_RE.test(login) || login.length > 39) {
       setFormMsg("Enter a GitHub username: letters, numbers and single hyphens.", true);

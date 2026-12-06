@@ -109,27 +109,102 @@ fn avatar_or_empty(r: Result<Vec<u8>>) -> Vec<u8> {
     })
 }
 
+/// Tries per GraphQL request. GitHub answers big queries with an occasional 502/503/504
+/// connections sometimes fail, so those are retried after 1 s, then 2 s.
+const ATTEMPTS: u32 = 3;
+
 fn gql(client: &reqwest::blocking::Client, token: &str, query: &str, vars: Value) -> Result<Value> {
-    let resp = client
+    let body = json!({"query": query, "variables": vars});
+    let mut attempt = 1;
+    loop {
+        match gql_once(client, token, &body) {
+            Err(Attempt::Retry(e)) if attempt < ATTEMPTS => {
+                eprintln!("warning: {e:#}; retrying");
+                std::thread::sleep(Duration::from_secs(1 << (attempt - 1)));
+                attempt += 1;
+            }
+            Err(Attempt::Retry(e) | Attempt::Fatal(e)) => return Err(e),
+            Ok(v) => return Ok(v),
+        }
+    }
+}
+
+enum Attempt {
+    /// Transient: a 502/503/504 gateway error or a failed connection.
+    Retry(anyhow::Error),
+    Fatal(anyhow::Error),
+}
+
+fn gql_once(client: &reqwest::blocking::Client, token: &str, body: &Value) -> Result<Value, Attempt> {
+    let resp = match client
         .post(ENDPOINT)
         .header("Authorization", format!("bearer {token}"))
-        .json(&json!({"query": query, "variables": vars}))
+        .json(body)
         .send()
-        .context("contacting GitHub")?;
-    if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
-        bail!("GitHub token rejected (401)");
-    }
+    {
+        Ok(r) => r,
+        Err(e) if e.is_connect() => {
+            return Err(Attempt::Retry(anyhow!(e).context("contacting GitHub")));
+        }
+        Err(e) => return Err(Attempt::Fatal(anyhow!(e).context("contacting GitHub"))),
+    };
     let status = resp.status();
-    let reset = resp
-        .headers()
-        .get("x-ratelimit-reset")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.trim().parse::<i64>().ok());
-    if status == reqwest::StatusCode::FORBIDDEN || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-        return Err(FetchError::RateLimited { reset }.into());
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        return Err(Attempt::Fatal(anyhow!("GitHub token rejected (401)")));
     }
-    let resp = resp.error_for_status().context("GitHub request failed")?;
-    resp.json().context("parsing GitHub response")
+    if matches!(status.as_u16(), 502..=504) {
+        return Err(Attempt::Retry(anyhow!("GitHub returned {status}")));
+    }
+    if status == reqwest::StatusCode::FORBIDDEN || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        let header = |name: &str| resp.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
+        let limit = Limit {
+            remaining: header("x-ratelimit-remaining"),
+            reset: header("x-ratelimit-reset"),
+            retry_after: header("retry-after"),
+        };
+        let text = resp.text().unwrap_or_default();
+        return Err(Attempt::Fatal(refusal(status.as_u16(), &limit, &text, now_unix())));
+    }
+    let resp = resp
+        .error_for_status()
+        .map_err(|e| Attempt::Fatal(anyhow!(e).context("GitHub request failed")))?;
+    resp.json().map_err(|e| Attempt::Fatal(anyhow!(e).context("parsing GitHub response")))
+}
+
+fn now_unix() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// Rate-limit headers from a 403/429 response.
+#[derive(Default)]
+struct Limit {
+    remaining: Option<String>,
+    reset: Option<String>,
+    retry_after: Option<String>,
+}
+
+/// The error for a 403/429. Only a real rate limit (primary: `x-ratelimit-remaining: 0`;
+/// secondary: `retry-after` or GitHub's "secondary rate limit" message; or any 429) is a
+/// `RateLimited`, which the web service answers with a global cooldown. Any other 403
+/// (a token without access, an IP allow list, ...) is a plain error with GitHub's message.
+fn refusal(status: u16, limit: &Limit, body: &str, now: i64) -> anyhow::Error {
+    let num = |v: &Option<String>| v.as_deref().and_then(|v| v.trim().parse::<i64>().ok());
+    let retry_after = num(&limit.retry_after);
+    let primary = num(&limit.remaining) == Some(0);
+    let secondary = retry_after.is_some() || body.to_ascii_lowercase().contains("secondary rate limit");
+    if status == 429 || primary || secondary {
+        let reset = retry_after.map(|s| now + s).or(num(&limit.reset));
+        return FetchError::RateLimited { reset }.into();
+    }
+    let msg = serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|v| v["message"].as_str().map(str::to_string))
+        .filter(|m| !m.is_empty())
+        .unwrap_or_else(|| "no details".into());
+    anyhow!("GitHub refused the request ({status}): {msg}")
 }
 
 /// Turns a GraphQL `errors` array (or a null user) into a readable error.
@@ -277,6 +352,48 @@ mod tests {
         let j = fx(include_str!("../fixtures/graphql_ratelimited.json"));
         let e = parse_user(&j).unwrap_err();
         assert!(matches!(e.downcast_ref::<FetchError>(), Some(FetchError::RateLimited { .. })));
+    }
+
+    fn limit(remaining: Option<&str>, reset: Option<&str>, retry_after: Option<&str>) -> Limit {
+        let o = |v: Option<&str>| v.map(String::from);
+        Limit { remaining: o(remaining), reset: o(reset), retry_after: o(retry_after) }
+    }
+
+    fn reset_of(e: &anyhow::Error) -> Option<Option<i64>> {
+        match e.downcast_ref::<FetchError>() {
+            Some(FetchError::RateLimited { reset }) => Some(*reset),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn primary_rate_limit_uses_reset_header() {
+        let e = refusal(403, &limit(Some("0"), Some("1700000000"), None), "{}", 100);
+        assert_eq!(reset_of(&e), Some(Some(1_700_000_000)));
+    }
+
+    #[test]
+    fn secondary_rate_limit_uses_retry_after() {
+        let e = refusal(403, &limit(Some("4000"), Some("1700000000"), Some("60")), "{}", 100);
+        assert_eq!(reset_of(&e), Some(Some(160)));
+        let body = r#"{"message":"You have exceeded a secondary rate limit."}"#;
+        let e = refusal(403, &limit(Some("4000"), None, None), body, 100);
+        assert_eq!(reset_of(&e), Some(None));
+    }
+
+    #[test]
+    fn too_many_requests_is_rate_limited() {
+        assert!(reset_of(&refusal(429, &Limit::default(), "", 0)).is_some());
+    }
+
+    #[test]
+    fn other_forbidden_is_not_rate_limited() {
+        let body = r#"{"message":"Resource not accessible by personal access token"}"#;
+        let e = refusal(403, &limit(Some("4999"), Some("1700000000"), None), body, 100);
+        assert_eq!(reset_of(&e), None, "a plain 403 must not trigger the cooldown");
+        assert_eq!(e.to_string(), "GitHub refused the request (403): Resource not accessible by personal access token");
+        let e = refusal(403, &Limit::default(), "<html>", 0);
+        assert_eq!(e.to_string(), "GitHub refused the request (403): no details");
     }
 
     #[test]

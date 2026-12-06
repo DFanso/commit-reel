@@ -3,7 +3,7 @@ use std::{net::SocketAddr, sync::Arc, time::{Duration, Instant}};
 use reel_api::{
     app,
     config::Config,
-    testutil::{test_config, test_state_with},
+    testutil::{fake_render_cmd, test_config, test_state_with},
     turnstile::FakeVerifier,
     worker::run_worker,
 };
@@ -14,7 +14,7 @@ fn fake_config(mode: &str) -> Config {
     let dir = tempfile::tempdir().unwrap().keep();
     let mut c = test_config();
     c.data_dir = dir;
-    c.render_cmd = vec![concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fake-render.sh").into()];
+    c.render_cmd = fake_render_cmd();
     c.render_timeout = Duration::from_secs(5);
     c.extra_env = vec![("FAKE_MODE".into(), mode.into())];
     c

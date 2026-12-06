@@ -5,6 +5,7 @@ use std::{sync::Arc, time::Duration};
 use crate::{
     AppState,
     jobs::Jobs,
+    worker::Cooldown,
     config::Config,
     limit::RateLimiter,
     turnstile::{FakeVerifier, Verifier},
@@ -25,6 +26,8 @@ pub fn test_config() -> Config {
         renders_per_hour: 3,
         ttl: Duration::from_secs(24 * 3600),
         data_cap_bytes: 20_000_000_000,
+        app_dir: std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".."),
+        extra_env: Vec::new(),
     }
 }
 
@@ -38,5 +41,6 @@ pub fn test_state_with(verifier: Arc<dyn Verifier>, config: Config) -> AppState 
         limiter: Arc::new(RateLimiter::new(config.renders_per_hour)),
         config: Arc::new(config),
         verifier,
+        cooldown: Arc::new(Cooldown::default()),
     }
 }

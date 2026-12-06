@@ -16,6 +16,10 @@ pub struct Config {
     pub renders_per_hour: u32,
     pub ttl: Duration,
     pub data_cap_bytes: u64,
+    /// Child process cwd (music presets resolve under `<app_dir>/assets/music`).
+    pub app_dir: PathBuf,
+    /// Test-only hook: extra env for the render child. Never read from the environment.
+    pub extra_env: Vec<(String, String)>,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -66,6 +70,8 @@ impl Config {
             renders_per_hour: 3,
             ttl: Duration::from_secs(24 * 3600),
             data_cap_bytes,
+            app_dir: var("APP_DIR").unwrap_or_else(|| "/app".into()).into(),
+            extra_env: Vec::new(),
         })
     }
 }
@@ -86,6 +92,7 @@ impl fmt::Debug for Config {
             .field("renders_per_hour", &self.renders_per_hour)
             .field("ttl", &self.ttl)
             .field("data_cap_bytes", &self.data_cap_bytes)
+            .field("app_dir", &self.app_dir)
             .finish()
     }
 }

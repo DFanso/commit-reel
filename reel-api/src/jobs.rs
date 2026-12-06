@@ -14,9 +14,9 @@ use tokio::sync::Notify;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
-    login_lc: String,
-    year: i32,
-    music: String,
+    pub login_lc: String,
+    pub year: i32,
+    pub music: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

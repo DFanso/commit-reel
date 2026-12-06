@@ -19,8 +19,10 @@ async fn main() -> anyhow::Result<()> {
             config.turnstile_verify_url.clone(),
             config.turnstile_hostname.clone(),
         )),
+        cooldown: Arc::new(reel_api::worker::Cooldown::default()),
         config: Arc::new(config),
     };
+    tokio::spawn(reel_api::worker::run_worker(state.clone()));
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!(%bind, "reel-api listening");
     axum::serve(listener, app(state).into_make_service_with_connect_info::<SocketAddr>()).await?;

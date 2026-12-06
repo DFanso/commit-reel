@@ -1,0 +1,178 @@
+//! Render worker: runs the CLI as a subprocess per job, maps progress and exit codes.
+use std::{
+    path::Path,
+    process::Stdio,
+    sync::Mutex,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+use tokio::{
+    io::{AsyncBufReadExt, BufReader},
+    process::Command,
+};
+
+use crate::{AppState, jobs::Job};
+
+const DEFAULT_COOLDOWN: Duration = Duration::from_secs(15 * 60);
+
+/// Global pause after GitHub rate limiting.
+#[derive(Default)]
+pub struct Cooldown(Mutex<Option<Instant>>);
+
+impl Cooldown {
+    pub fn active(&self, now: Instant) -> bool {
+        let g = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        g.is_some_and(|until| until > now)
+    }
+
+    pub fn set_until(&self, until: Instant) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(until);
+    }
+}
+
+pub async fn run_worker(state: AppState) {
+    loop {
+        while let Some(job) = state.jobs.next_queued() {
+            run_job(&state, job).await;
+        }
+        state.jobs.notify.notified().await;
+    }
+}
+
+enum Outcome {
+    Ok,
+    Err(&'static str),
+}
+
+async fn run_job(state: &AppState, job: Job) {
+    let id = job.id.clone();
+    state.jobs.set_rendering(&id);
+    let outcome = render(state, &job).await;
+    match outcome {
+        Outcome::Ok => {
+            state.jobs.finish_ok(&id);
+            tracing::info!(job = %id, "render ok");
+        }
+        Outcome::Err(e) => {
+            let _ = tokio::fs::remove_dir_all(&job.dir).await;
+            state.jobs.finish_err(&id, e);
+            tracing::info!(job = %id, error = e, "render failed");
+        }
+    }
+}
+
+const FAILED: &str = "render failed";
+
+async fn render(state: &AppState, job: &Job) -> Outcome {
+    let cfg = &state.config;
+    if tokio::fs::create_dir_all(&job.dir).await.is_err() {
+        return Outcome::Err(FAILED);
+    }
+    let poster = job.dir.join("poster.png");
+    let video = job.dir.join("video.mp4");
+    let Some((prog, args)) = cfg.render_cmd.split_first() else {
+        return Outcome::Err(FAILED);
+    };
+    let mut cmd = Command::new(prog);
+    cmd.args(args)
+        .arg("--user")
+        .arg(&job.login)
+        .arg("--year")
+        .arg(job.key.year.to_string())
+        .arg("--music")
+        .arg(&job.key.music)
+        .arg("--progress")
+        .arg("--poster")
+        .arg(&poster)
+        .arg("-o")
+        .arg(&video)
+        .process_group(0)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .env("HOME", "/tmp")
+        .env("GITHUB_TOKEN", &cfg.github_token)
+        .envs(cfg.extra_env.iter().map(|(k, v)| (k, v)))
+        .current_dir(&cfg.app_dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::warn!(error = %e, "spawn failed");
+            return Outcome::Err(FAILED);
+        }
+    };
+    let pid = child.id();
+    let stderr = child.stderr.take().expect("stderr piped");
+    let jobs = &state.jobs;
+    let id = &job.id;
+    let mut reset: Option<u64> = None;
+
+    let run = async {
+        let mut lines = BufReader::new(stderr).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            tracing::debug!(job = %id, "child: {line}");
+            let line = line.trim();
+            if line == "poster ready" {
+                jobs.set_poster_ready(id);
+            } else if let Some(p) = line.strip_prefix("progress ") {
+                if let Some((a, b)) = p.split_once('/')
+                    && let (Ok(a), Ok(b)) = (a.trim().parse::<f32>(), b.trim().parse::<f32>())
+                    && b > 0.0
+                {
+                    jobs.set_progress(id, (a / b).clamp(0.0, 1.0));
+                }
+            } else if let Some(r) = line.strip_prefix("rate-limit-reset ") {
+                reset = r.trim().parse().ok();
+            }
+        }
+        child.wait().await
+    };
+
+    let status = match tokio::time::timeout(cfg.render_timeout, run).await {
+        Ok(Ok(s)) => s,
+        Ok(Err(_)) => return Outcome::Err(FAILED),
+        Err(_) => {
+            if let Some(pid) = pid {
+                // SAFETY: plain syscall; negative-pid semantics handled by killpg.
+                unsafe { libc::killpg(pid as libc::pid_t, libc::SIGKILL) };
+            }
+            let _ = child.wait().await;
+            return Outcome::Err(FAILED);
+        }
+    };
+
+    match status.code() {
+        Some(0) => {
+            if file_exists(&poster).await && file_exists(&video).await {
+                Outcome::Ok
+            } else {
+                Outcome::Err(FAILED)
+            }
+        }
+        Some(3) => Outcome::Err("user not found"),
+        Some(4) => {
+            state.cooldown.set_until(cooldown_until(reset));
+            Outcome::Err("busy, try again in a few minutes")
+        }
+        _ => Outcome::Err(FAILED),
+    }
+}
+
+async fn file_exists(p: &Path) -> bool {
+    tokio::fs::metadata(p).await.is_ok()
+}
+
+fn cooldown_until(reset: Option<u64>) -> Instant {
+    let now = Instant::now();
+    if let Some(r) = reset
+        && let Ok(since) = SystemTime::now().duration_since(UNIX_EPOCH)
+        && let Some(d) = Duration::from_secs(r).checked_sub(since)
+        && !d.is_zero()
+    {
+        return now + d;
+    }
+    now + DEFAULT_COOLDOWN
+}

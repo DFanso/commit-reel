@@ -15,25 +15,14 @@ use crate::svg::{self, Anchor, TextStyle};
 use crate::fonts::Family;
 use crate::timeline::Slide;
 
+/// The slide's base space colour; `theme::cosmos` draws the nebula and stars over it.
 pub fn bg(slide: Slide) -> &'static str {
-    match slide {
-        Slide::Year => "#d4ff3a",
-        Slide::Intro => "#39d353",
-        Slide::Streak => "#2f3bff",
-        Slide::Commits => "#ff4fb0",
-        Slide::Month => "#ff6a1f",
-        Slide::Day => "#c9b8ff",
-        Slide::Stars => "#0b0b0b",
-        Slide::Languages => "#f3f1ec",
-        Slide::Summary => "#0b0b0b",
-    }
+    crate::theme::base(slide)
 }
 
-pub fn fg(slide: Slide) -> &'static str {
-    match slide {
-        Slide::Streak | Slide::Stars | Slide::Summary => "#ffffff",
-        _ => "#0b0b0b",
-    }
+/// Text and chrome colour: light on every slide, since every slide is deep space.
+pub fn fg(_slide: Slide) -> &'static str {
+    crate::theme::TEXT
 }
 
 pub(crate) fn style(fam: Family, weight: u16, stretch: f32, size: f32, anchor: Anchor, fill: &str, ls: f32) -> TextStyle {
@@ -81,15 +70,14 @@ pub(crate) fn rise(p: f32, dy: f32, body: String) -> String {
     svg::group(&format!("translate(0 {})", crate::anim::lerp(dy, 0.0, p)), p, &body)
 }
 
-/// The slide's at-rest corner tile with a hard shadow (black, or cream under a black tile as
-/// in the recording), at `scene::corner_tile_for`'s pose, popping in at `at` (0.5 s back-ease).
+/// The slide's at-rest corner tile as a glowing glass tile, at `scene::corner_tile_for`'s
+/// pose, popping in at `at` (0.5 s back-ease).
 pub(crate) fn shadow_tile(s: &Stats, slide: Slide, t: f32, at: f32) -> String {
     let (x, y, w, h, rot, col) = crate::scene::corner_tile_for(slide, s);
     let p = crate::anim::ease_out_back(crate::anim::prog(t, at, 0.5)).max(0.0);
     let (cx, cy) = (x + w / 2.0, y + h / 2.0);
     let rx = w.min(h) * 0.14;
-    let shadow = if col == "#0b0b0b" { "#f3f1ec" } else { "#0b0b0b" };
-    let body = svg::rect(x + 10.0, y + 10.0, w, h, rx, shadow) + &svg::rect(x, y, w, h, rx, col);
+    let body = crate::theme::glass_tile(x, y, w, h, rx, col);
     svg::group(&format!("translate({cx} {cy}) rotate({rot}) scale({p}) translate({} {})", -cx, -cy), 1.0, &body)
 }
 
@@ -149,10 +137,9 @@ mod tests {
 
     #[test]
     fn palette() {
-        assert_eq!(bg(Slide::Year), "#d4ff3a");
-        assert_eq!(bg(Slide::Languages), "#f3f1ec");
-        assert_eq!(fg(Slide::Streak), "#ffffff");
-        assert_eq!(fg(Slide::Commits), "#0b0b0b");
+        assert_eq!(bg(Slide::Year), crate::theme::base(Slide::Year));
+        assert_eq!(fg(Slide::Streak), crate::theme::TEXT);
+        assert_eq!(fg(Slide::Commits), crate::theme::TEXT);
         for s in Slide::ALL {
             assert!(bg(s).starts_with('#') && fg(s).starts_with('#'));
         }

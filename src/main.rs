@@ -50,6 +50,10 @@ struct Cli {
     /// Save the stats JSON after loading
     #[arg(long)]
     dump_data: Option<PathBuf>,
+    /// Debug: write the frame at this time (seconds) as a PNG to --still, else -o
+    /// (else frame.png), instead of rendering the video
+    #[arg(long, hide = true)]
+    frame_at: Option<f32>,
 }
 
 fn secs(d: Duration) -> String {
@@ -76,6 +80,17 @@ fn run() -> Result<()> {
     };
     if let Some(p) = &cli.dump_data {
         stats.save(p)?;
+    }
+
+    if let Some(secs) = cli.frame_at {
+        let png = cli
+            .still
+            .clone()
+            .or_else(|| cli.output.clone())
+            .unwrap_or_else(|| PathBuf::from("frame.png"));
+        render::frame_png(&stats, secs, &png)?;
+        println!("wrote {}", png.display());
+        return Ok(());
     }
 
     if let Some(png) = &cli.still {

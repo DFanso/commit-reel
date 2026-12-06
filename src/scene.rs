@@ -1,15 +1,155 @@
+use crate::anim::{clamp01, ease_in_out_cubic, lerp};
+use crate::fonts::Family;
 use crate::slides;
 use crate::stats::Stats;
-use crate::svg;
-use crate::timeline;
+use crate::svg::{self, Anchor, TextStyle};
+use crate::timeline::{self, Slide};
+
+/// Rest pose of the tile each slide shows in its corner: `(x, y, w, h, rotation_deg, colour)`
+/// in 1080x1920 space (rotation about the rect centre). The tile is the origin of the
+/// transition into the next slide. Slides draw it (plus any shadow) at rest.
+pub fn corner_tile(slide: Slide) -> (f32, f32, f32, f32, f32, &'static str) {
+    match slide {
+        Slide::Year => (525.0, 1245.0, 330.0, 340.0, 5.0, "#39d353"),
+        Slide::Intro => (660.0, 1380.0, 480.0, 600.0, -6.0, "#2f3bff"),
+        Slide::Streak => (744.0, 1560.0, 276.0, 270.0, -6.0, "#ff4fb0"),
+        Slide::Commits => (-120.0, 1480.0, 540.0, 500.0, -8.0, "#ff6a1f"),
+        Slide::Month => (543.0, 1146.0, 72.0, 72.0, -15.0, "#c9b8ff"),
+        Slide::Day => (765.0, 1575.0, 255.0, 255.0, -8.0, "#0b0b0b"),
+        Slide::Stars => (720.0, 1470.0, 420.0, 520.0, -8.0, "#f3f1ec"),
+        // Languages' tile is white in the recording (the summary page is black behind it).
+        Slide::Languages => (-120.0, 1680.0, 360.0, 300.0, -8.0, "#ffffff"),
+        Slide::Summary => (0.0, 0.0, 0.0, 0.0, 0.0, "#0b0b0b"),
+    }
+}
+
+fn hex(c: &str) -> [f32; 3] {
+    let v = u32::from_str_radix(c.trim_start_matches('#'), 16).unwrap_or(0);
+    [(v >> 16 & 255) as f32, (v >> 8 & 255) as f32, (v & 255) as f32]
+}
+
+fn mix(a: &str, b: &str, t: f32) -> String {
+    let (a, b) = (hex(a), hex(b));
+    let c = |i: usize| lerp(a[i], b[i], t).round() as u8;
+    format!("#{:02x}{:02x}{:02x}", c(0), c(1), c(2))
+}
+
+/// The expanding tile: scales/rotates from `from`'s rest pose to cover the frame in `bg(to)`.
+pub fn transition(from: Slide, to: Slide, p: f32) -> String {
+    let q = ease_in_out_cubic(clamp01(p));
+    let (x, y, w, h, rot, rest) = corner_tile(from);
+    let (cx, cy) = (x + w / 2.0, y + h / 2.0);
+    let (cx, cy) = (lerp(cx, 540.0, q), lerp(cy, 960.0, q));
+    let (w, h) = (lerp(w, 1080.0, q), lerp(h, 1920.0, q));
+    let rx = lerp(w.min(h) * 0.12, 0.0, q);
+    let rot = lerp(rot, 0.0, q);
+    let colour = mix(rest, slides::bg(to), q);
+    svg::group(
+        &format!("rotate({rot} {cx} {cy})"),
+        1.0,
+        &svg::rect(cx - w / 2.0, cy - h / 2.0, w, h, rx, &colour),
+    )
+}
+
+/// Progress segments and the `YEAR IN CODE` label, drawn in `fg(slide)`.
+pub fn chrome(slide: Slide, index: usize, progress: f32) -> String {
+    const N: usize = 9;
+    const X0: f32 = 51.0;
+    const GAP: f32 = 8.0;
+    const Y: f32 = 36.0;
+    const H: f32 = 6.0;
+    let fg = slides::fg(slide);
+    let w = (1080.0 - 2.0 * X0 - GAP * (N as f32 - 1.0)) / N as f32;
+    let mut out = String::new();
+    for i in 0..N {
+        let x = X0 + i as f32 * (w + GAP);
+        out += &svg::group("", 0.35, &svg::rect(x, Y, w, H, H / 2.0, fg));
+        let fill = if i < index {
+            1.0
+        } else if i == index {
+            clamp01(progress)
+        } else {
+            0.0
+        };
+        if fill > 0.0 {
+            out += &svg::rect(x, Y, w * fill, H, H / 2.0, fg);
+        }
+    }
+    out += &svg::rect(66.0, 104.0, 34.0, 34.0, 6.0, fg);
+    let st = TextStyle {
+        family: Family::Mono,
+        weight: 600,
+        stretch: 100.0,
+        size: 27.0,
+        fill: fg.to_string(),
+        anchor: Anchor::Start,
+        letter_spacing: 5.4,
+        stroke: None,
+    };
+    out += &svg::text(120.0, 130.0, &st, "YEAR IN CODE");
+    out
+}
 
 /// Full SVG document for the frame at time `t` seconds.
 pub fn frame(s: &Stats, t: f32) -> String {
     let st = timeline::at(t);
-    let body = format!(
-        "{}{}",
-        svg::rect(0.0, 0.0, 1080.0, 1920.0, 0.0, slides::bg(st.slide)),
-        slides::render(st.slide, s, st.local)
-    );
+    let mut body = svg::rect(0.0, 0.0, 1080.0, 1920.0, 0.0, slides::bg(st.slide));
+    let (mut shown, mut index, mut progress) = (st.slide, st.index, st.progress);
+    match st.transition {
+        Some((next, p)) => {
+            let q = ease_in_out_cubic(p);
+            body += &svg::group(
+                "",
+                1.0 - clamp01(q / 0.6),
+                &slides::render(st.slide, s, st.local),
+            );
+            body += &transition(st.slide, next, p);
+            if q >= 0.6 {
+                (shown, index, progress) = (next, st.index + 1, 0.0);
+            }
+        }
+        None => body += &slides::render(st.slide, s, st.local),
+    }
+    body += &chrome(shown, index, progress);
     svg::doc(&body)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::render::rasterize;
+    use crate::timeline::Slide;
+
+    fn px(pm: &resvg::tiny_skia::Pixmap, x: u32, y: u32) -> [u8; 4] {
+        let p = pm.pixel(x, y).unwrap();
+        [p.red(), p.green(), p.blue(), p.alpha()]
+    }
+
+    #[test]
+    fn transition_covers_frame() {
+        let pm = rasterize(&svg::doc(&transition(Slide::Intro, Slide::Streak, 1.0))).unwrap();
+        for (x, y) in [(0, 0), (1079, 0), (0, 1919), (1079, 1919), (540, 960)] {
+            assert_eq!(px(&pm, x, y), [0x2f, 0x3b, 0xff, 255], "at {x},{y}");
+        }
+        let pm = rasterize(&svg::doc(&transition(Slide::Intro, Slide::Streak, 0.0))).unwrap();
+        assert_ne!(px(&pm, 540, 960), [0x2f, 0x3b, 0xff, 255]);
+    }
+
+    #[test]
+    fn chrome_has_nine_segments_and_label() {
+        let c = chrome(Slide::Streak, 2, 0.5);
+        assert_eq!(c.matches("<rect").count(), 13); // 9 tracks + 3 fills + square
+        assert!(c.contains("YEAR IN CODE"));
+        assert!(!c.contains("Music"));
+    }
+
+    #[test]
+    fn tile_colour_is_next_bg() {
+        for (i, s) in Slide::ALL.iter().enumerate().take(8) {
+            let next = Slide::ALL[i + 1];
+            if *s != Slide::Languages {
+                assert_eq!(corner_tile(*s).5, slides::bg(next), "{s:?}");
+            }
+        }
+    }
 }

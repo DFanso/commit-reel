@@ -42,6 +42,11 @@ fn ffmpeg_cmd(bin: &str) -> Result<Command> {
     }
 }
 
+pub fn frame_png(s: &Stats, t: f32, out: &Path) -> Result<()> {
+    let pm = rasterize(&crate::scene::frame(s, t))?;
+    pm.save_png(out).with_context(|| format!("writing {}", out.display()))
+}
+
 pub fn still(s: &Stats, out: &Path) -> Result<()> {
     let pm = rasterize(&crate::scene::frame(s, timeline::total() - 0.001))?;
     pm.save_png(out).with_context(|| format!("writing {}", out.display()))

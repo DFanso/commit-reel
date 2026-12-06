@@ -18,7 +18,7 @@ case "$mode" in
   ratelimit) echo "rate-limit-reset $(( $(date +%s) + 60 ))" >&2; exit 4 ;;
   hang)
     echo "partial" > "$out.part"
-    bash -c 'sleep 30' "${FAKE_MARKER:-fake-marker}" &
+    bash -c 'sleep 30; :' "${FAKE_MARKER:-fake-marker}" &
     sleep 30
     ;;
   *)

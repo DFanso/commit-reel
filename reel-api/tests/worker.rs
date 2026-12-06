@@ -78,6 +78,13 @@ async fn timeout_kills_and_cleans() {
     let (state, _d) = setup("hang", &marker);
     let id = submit(&state, "slow");
     let dir = state.jobs.dir(&id).unwrap();
+    // Positive control: the marker process exists while the job hangs (before the 2s timeout).
+    let t = Instant::now();
+    while !pgrep(&marker) {
+        assert!(t.elapsed() < Duration::from_millis(1500), "marker process never appeared");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(state.jobs.get(&id).unwrap().status, Status::Rendering);
     let v = wait_done(&state, &id, 5).await;
     assert_eq!(v.status, Status::Failed);
     assert_eq!(v.error, Some("render failed"));

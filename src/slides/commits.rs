@@ -44,7 +44,7 @@ fn pattern(t: f32) -> String {
 
 pub fn render(s: &Stats, t: f32) -> String {
     let mut out = pattern(t);
-    out += &shadow_tile(Slide::Commits, t, 0.8);
+    out += &shadow_tile(s, Slide::Commits, t, 0.8);
 
     let body = style(Family::Display, 700, 108.0, 70.0, Anchor::Start, INK, 0.0);
     for (start, end, lines) in [

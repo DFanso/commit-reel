@@ -14,14 +14,23 @@ pub fn corner_tile(slide: Slide) -> (f32, f32, f32, f32, f32, &'static str) {
         Slide::Intro => (660.0, 1380.0, 480.0, 600.0, -6.0, "#2f3bff"),
         Slide::Streak => (744.0, 1560.0, 276.0, 270.0, -6.0, "#ff4fb0"),
         Slide::Commits => (-120.0, 1480.0, 540.0, 500.0, -8.0, "#ff6a1f"),
-        // The lavender cube resting on the peak column; fixed at July (the reference user's
-        // peak) so the transition has a data-independent origin.
+        // The lavender cube on top of July's 6-square stack (the reference user's peak).
+        // `corner_tile_for` moves it to the actual peak column.
         Slide::Month => (546.0, 1144.0, 68.0, 68.0, -5.0, "#c9b8ff"),
         Slide::Day => (781.0, 1591.0, 222.0, 222.0, -8.0, "#0b0b0b"),
         Slide::Stars => (720.0, 1470.0, 420.0, 520.0, -8.0, "#f3f1ec"),
         // Languages' tile is white in the recording (the summary page is black behind it).
         Slide::Languages => (-120.0, 1680.0, 360.0, 300.0, -8.0, "#ffffff"),
         Slide::Summary => (0.0, 0.0, 0.0, 0.0, 0.0, "#0b0b0b"),
+    }
+}
+
+/// Rest pose of `slide`'s corner tile for these stats. Only Month depends on the data (its
+/// cube rests on the peak month's column); every other slide uses `corner_tile`.
+pub fn corner_tile_for(slide: Slide, s: &Stats) -> (f32, f32, f32, f32, f32, &'static str) {
+    match slide {
+        Slide::Month => slides::month::cube_pose(s),
+        _ => corner_tile(slide),
     }
 }
 
@@ -36,10 +45,10 @@ fn mix(a: &str, b: &str, t: f32) -> String {
     format!("#{:02x}{:02x}{:02x}", c(0), c(1), c(2))
 }
 
-/// The expanding tile: scales/rotates from `from`'s rest pose to cover the frame in `bg(to)`.
-pub fn transition(from: Slide, to: Slide, p: f32) -> String {
+/// The expanding tile: scales/rotates from `from`'s rest pose (`corner_tile_for`) to cover the frame in `bg(to)`.
+pub fn transition(s: &Stats, from: Slide, to: Slide, p: f32) -> String {
     let q = ease_in_out_cubic(clamp01(p));
-    let (x, y, w, h, rot, rest) = corner_tile(from);
+    let (x, y, w, h, rot, rest) = corner_tile_for(from, s);
     let (cx, cy) = (x + w / 2.0, y + h / 2.0);
     let (cx, cy) = (lerp(cx, 540.0, q), lerp(cy, 960.0, q));
     let (w, h) = (lerp(w, 1080.0, q), lerp(h, 1920.0, q));
@@ -107,7 +116,7 @@ pub fn frame(s: &Stats, t: f32) -> String {
         Some((prev, p)) => {
             body = svg::rect(0.0, 0.0, 1080.0, 1920.0, 0.0, slides::bg(prev));
             body += &slides::render(prev, s, prev.duration());
-            body += &transition(prev, st.slide, p);
+            body += &transition(s, prev, st.slide, p);
             let c = chrome_handoff(ease_in_out_cubic(p));
             body += &svg::group("", 1.0 - c, &chrome(prev, st.index - 1, 1.0));
             if c > 0.0 {
@@ -136,11 +145,11 @@ mod tests {
 
     #[test]
     fn transition_covers_frame() {
-        let pm = rasterize(&svg::doc(&transition(Slide::Intro, Slide::Streak, 1.0))).unwrap();
+        let pm = rasterize(&svg::doc(&transition(&crate::stats::Stats::load("fixtures/sample.json").unwrap(), Slide::Intro, Slide::Streak, 1.0))).unwrap();
         for (x, y) in [(0, 0), (1079, 0), (0, 1919), (1079, 1919), (540, 960)] {
             assert_eq!(px(&pm, x, y), [0x2f, 0x3b, 0xff, 255], "at {x},{y}");
         }
-        let pm = rasterize(&svg::doc(&transition(Slide::Intro, Slide::Streak, 0.0))).unwrap();
+        let pm = rasterize(&svg::doc(&transition(&crate::stats::Stats::load("fixtures/sample.json").unwrap(), Slide::Intro, Slide::Streak, 0.0))).unwrap();
         assert_ne!(px(&pm, 540, 960), [0x2f, 0x3b, 0xff, 255]);
     }
 
@@ -167,6 +176,16 @@ mod tests {
         assert!(chrome_handoff(1.0) > 0.999);
         let done = frame(&s, t0 + 0.7);
         assert!(done.contains("#ffffff"));
+    }
+
+    #[test]
+    fn month_transition_starts_at_cube() {
+        let mut s = crate::stats::Stats::load("fixtures/extreme.json").unwrap();
+        s.avatar.clear();
+        let (x, y, w, h, ..) = corner_tile_for(Slide::Month, &s);
+        let t = transition(&s, Slide::Month, Slide::Day, 0.0);
+        assert!(t.contains(&format!("x=\"{}\" y=\"{}\"", x + w / 2.0 - w / 2.0, y + h / 2.0 - h / 2.0)), "{t}");
+        assert!(x > 900.0);
     }
 
     #[test]

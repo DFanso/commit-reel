@@ -4,18 +4,18 @@
 //   0.8 s  "PEAK PERFORMANCE DAY" label + "We've analyzed your / patterns." fade/rise in;
 //          black tile (cream shadow) pops in bottom-right
 //   0.9 s  outlined weekday rows rise in top to bottom (0.05 s stagger); Sat/Sun at ~40%
-//   3.0 s  "One day stood out / above the rest."
-//   5.0 s  "Your most productive / day."  (fades out 6.75..7.0)
+//   2.8 s  "One day stood out / above the rest." rolls in 2.8..3.0 (blocks roll up one block height; clipped band)
+//   4.8 s  "Your most productive / day."  (rolls out 6.8..7.0)
 //   6.85 s a solid fill scans down the list one row per 0.085 s (each fading over 0.15 s),
 //          wraps to Monday and stops on the best day (~7.6 s for Wednesday)
 //   land   best day turns solid and scales to 1.1 (0.3 s back-ease); rows below shift down
-//   7.7 s  "We analysed your / patterns. One day / stood out." rises in
+//   7.7 s  "We analysed your / patterns. One day / stood out." rises in (not without a best day)
 //   7.75 s "{n} commits on {Day}s. The code just flows." (body, wrapped) fades in bottom-left
 //   8.3 s  at rest until 12.6 s
 
 use crate::anim::{count, ease_out_back, ease_out_cubic, lerp, prog};
 use crate::fonts::{self, Family};
-use crate::slides::{rise, shadow_tile, style, swap_line};
+use crate::slides::{clip_lines, rise, shadow_tile, style, swap_line};
 use crate::stats::Stats;
 use crate::svg::{self, Anchor};
 use crate::timeline::Slide;
@@ -32,6 +32,8 @@ pub const STRETCH: f32 = 125.0;
 pub const STAT_BOX: f32 = 580.0;
 
 const INK: &str = "#0b0b0b";
+/// Intro blocks roll by their own height (two 85 px lines).
+const ROLL: f32 = 170.0;
 const DAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const X: f32 = 84.0;
 const ROW0: f32 = 794.0;
@@ -130,7 +132,7 @@ fn list(s: &Stats, t: f32) -> String {
 
 pub fn render(s: &Stats, t: f32) -> String {
     let mut out = String::new();
-    out += &shadow_tile(Slide::Day, t, 0.8);
+    out += &shadow_tile(s, Slide::Day, t, 0.8);
 
     let p = ease_out_cubic(prog(t, 0.8, 0.4));
     let ls = style(Family::Mono, 700, 100.0, 26.0, Anchor::Start, INK, 6.4);
@@ -138,18 +140,20 @@ pub fn render(s: &Stats, t: f32) -> String {
 
     let body = style(Family::Display, 700, 108.0, 70.0, Anchor::Start, INK, 0.0);
     let lines = |ls: &[&str]| -> String { ls.iter().enumerate().map(|(i, l)| svg::text(84.0, 472.0 + i as f32 * 85.0, &body, l)).collect() };
+    let mut rolled = String::new();
     for (start, end, ls) in [
-        (0.8, 3.0, ["We've analyzed your", "patterns."]),
-        (3.0, 5.0, ["One day stood out", "above the rest."]),
-        (5.0, 7.0, ["Your most productive", "day."]),
+        (0.8, 2.9, ["We've analyzed your", "patterns."]),
+        (2.9, 4.9, ["One day stood out", "above the rest."]),
+        (4.9, 6.9, ["Your most productive", "day."]),
     ] {
-        out += &swap_line(t, start, end, 0.3, 24.0, &lines(&ls));
+        rolled += &swap_line(t, start, end, 0.2, ROLL, &lines(&ls));
     }
+    out += &clip_lines("day-lines", &rolled);
 
     out += &list(s, t);
 
     let p = ease_out_cubic(prog(t, 7.7, 0.45));
-    if p > 0.0 {
+    if p > 0.0 && s.best_weekday.is_some() {
         out += &rise(p, 24.0, lines(&["We analysed your", "patterns. One day", "stood out."]));
     }
     let p = ease_out_cubic(prog(t, 7.75, 0.45));
@@ -267,6 +271,7 @@ mod tests {
         }
         assert!(doc.contains(">\u{2014}<"));
         assert!(!doc.contains("commits on"));
+        assert!(!doc.contains("stood out."));
         parse(&doc);
     }
 

@@ -33,7 +33,7 @@ fn date_range(s: &Stats) -> String {
 
 pub fn render(s: &Stats, t: f32) -> String {
     let mut out = String::new();
-    out += &shadow_tile(Slide::Streak, t, 0.8);
+    out += &shadow_tile(s, Slide::Streak, t, 0.8);
 
     // label
     let p = ease_out_cubic(prog(t, 0.8, 0.4));

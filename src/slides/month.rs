@@ -3,12 +3,12 @@
 // beats (reference offsets from slide start 38.8 s; transition occupies our first 0.6 s):
 //   0.8 s  "MOST PRODUCTIVE MONTH" label + "Every coder has a / moment..." fade/rise in
 //   0.85 s 12 dim base squares pop in left to right over the J F M A M J J A S O N D labels
-//   3.0 s  "A moment of pure / brilliance." (old line drifts up as the new one rises)
-//   5.0 s  "Here's when you / peaked."  (fades out 6.75..7.0)
+//   2.8 s  "A moment of pure / brilliance." rolls in 2.8..3.0 (blocks roll up one block height; clipped band)
+//   4.8 s  "Here's when you / peaked."  (rolls out 6.8..7.0)
 //   6.9 s  non-peak columns stack round(month/peak*6) dim squares, bottom up, each square
 //          growing up from its bottom edge (done ~7.3)
 //   7.3 s  peak column's base turns black and its 6 black squares stack up (done ~7.65)
-//   7.75 s lavender cube (corner tile) pops onto the top of the peak column
+//   7.75 s lavender cube (corner tile, `cube_pose`) pops onto the top of the peak column
 //   8.0 s  "{Month}" rises in (huge display)
 //   8.2 s  "{total} commits in {days} days." fades in
 //   8.55 s "Every coder has a / moment. Yours was" rises in above the month
@@ -16,7 +16,7 @@
 
 use crate::anim::{count, ease_out_back, ease_out_cubic, lerp, prog};
 use crate::fonts::{self, Family};
-use crate::slides::{rise, shadow_tile, style, swap_line};
+use crate::slides::{clip_lines, rise, shadow_tile, style, swap_line};
 use crate::stats::Stats;
 use crate::svg::{self, Anchor};
 use crate::timeline::Slide;
@@ -28,6 +28,8 @@ pub const NAME_STRETCH: f32 = 118.0;
 pub const NAME_SIZE: f32 = 240.0;
 
 const INK: &str = "#0b0b0b";
+/// Intro blocks roll by their own height (two 85 px lines).
+const ROLL: f32 = 170.0;
 /// Opacity of the dim (non-peak) squares: black over orange.
 const DIM: f32 = 0.28;
 const SQ: f32 = 64.0;
@@ -49,6 +51,21 @@ pub fn stack_height(month: u32, peak: u32) -> u32 {
         return 0;
     }
     ((month as f32 / peak as f32) * MAX_STACK as f32).round().min(MAX_STACK as f32) as u32
+}
+
+/// Gap between the cube's bottom edge and the top of the column it rests on.
+const CUBE_GAP: f32 = 12.0;
+
+/// Rest pose of the lavender cube: on top of the peak month's stack (on July's base square
+/// when there is no peak). For a July peak this equals `scene::corner_tile(Slide::Month)`.
+pub fn cube_pose(s: &Stats) -> (f32, f32, f32, f32, f32, &'static str) {
+    let (x, _, w, h, rot, col) = crate::scene::corner_tile(Slide::Month);
+    let (c, stack) = match &s.peak_month {
+        Some(p) => (p.index.min(11), stack_height(s.months[p.index.min(11)], p.total)),
+        None => (6, 0),
+    };
+    let y = BASE_Y - stack as f32 * PITCH_Y - CUBE_GAP - h;
+    (x + (c as f32 - 6.0) * PITCH_X, y, w, h, rot, col)
 }
 
 /// A square growing up from its bottom edge as `p` goes 0 -> 1.
@@ -107,16 +124,18 @@ pub fn render(s: &Stats, t: f32) -> String {
 
     let body = style(Family::Display, 700, 108.0, 70.0, Anchor::Start, INK, 0.0);
     let two = |a: &str, b: &str| svg::text(84.0, 472.0, &body, a) + &svg::text(84.0, 556.0, &body, b);
+    let mut rolled = String::new();
     for (start, end, a, b) in [
-        (0.8, 3.0, "Every coder has a", "moment..."),
-        (3.0, 5.0, "A moment of pure", "brilliance."),
-        (5.0, 7.0, "Here's when you", "peaked."),
+        (0.8, 2.9, "Every coder has a", "moment..."),
+        (2.9, 4.9, "A moment of pure", "brilliance."),
+        (4.9, 6.9, "Here's when you", "peaked."),
     ] {
-        out += &swap_line(t, start, end, 0.3, 24.0, &two(a, b));
+        rolled += &swap_line(t, start, end, 0.2, ROLL, &two(a, b));
     }
+    out += &clip_lines("month-lines", &rolled);
 
     out += &grid(s, t);
-    out += &shadow_tile(Slide::Month, t, 7.75);
+    out += &shadow_tile(s, Slide::Month, t, 7.75);
 
     let name = s.peak_month.as_ref().map_or("\u{2014}", |p| NAMES[p.index.min(11)]);
     let size = fonts::fit(name, Family::Display, NAME_WEIGHT, NAME_STRETCH, NAME_SIZE, MONTH_BOX);
@@ -202,14 +221,40 @@ mod tests {
         assert_eq!(render(&s, 5.0).matches("rx=\"12\"").count(), 12);
     }
 
+    fn assert_cube_at(doc: &str, pose: (f32, f32, f32, f32, f32, &str)) {
+        let (x, y, w, h, rot, col) = pose;
+        assert!(doc.contains(&format!("translate({} {}) rotate({rot}) scale(1)", x + w / 2.0, y + h / 2.0)));
+        assert!(doc.contains(col));
+    }
+
     #[test]
     fn month_corner_cube_at_rest_pose() {
+        // July peak: the stats-aware pose is the static default
         let s = sample();
-        let doc = render(&s, 12.6);
-        let (x, y, w, h, rot, col) = crate::scene::corner_tile(crate::timeline::Slide::Month);
-        let (cx, cy) = (x + w / 2.0, y + h / 2.0);
-        assert!(doc.contains(&format!("translate({cx} {cy}) rotate({rot}) scale(1)")));
-        assert!(doc.contains(col));
+        assert_eq!(crate::scene::corner_tile_for(Slide::Month, &s), crate::scene::corner_tile(Slide::Month));
+        assert_cube_at(&render(&s, 12.6), crate::scene::corner_tile(Slide::Month));
+
+        // December peak: the cube moves to column D, on top of its 6-square stack
+        let mut x = Stats::load("fixtures/extreme.json").unwrap();
+        x.avatar.clear();
+        let pose = crate::scene::corner_tile_for(Slide::Month, &x);
+        let july = crate::scene::corner_tile(Slide::Month);
+        assert!((pose.0 - (july.0 + 5.0 * PITCH_X)).abs() < 0.01);
+        assert!((pose.1 - july.1).abs() < 0.01);
+        assert_cube_at(&render(&x, 12.6), pose);
+    }
+
+    #[test]
+    fn month_cube_rests_on_column_top() {
+        let s = sample();
+        let pose = cube_pose(&s);
+        let top = BASE_Y - 6.0 * PITCH_Y;
+        assert!(pose.1 + pose.3 < top && top - (pose.1 + pose.3) < 16.0);
+        // empty: rests on the base row of July
+        let e = Stats::load("fixtures/empty.json").unwrap();
+        let pose = cube_pose(&e);
+        assert!(pose.1 + pose.3 < BASE_Y && BASE_Y - (pose.1 + pose.3) < 16.0);
+        assert!((pose.0 - crate::scene::corner_tile(Slide::Month).0).abs() < 0.01);
     }
 
     #[test]

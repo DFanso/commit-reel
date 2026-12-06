@@ -4,6 +4,7 @@ use std::{sync::Arc, time::Duration};
 
 use crate::{
     AppState,
+    jobs::Jobs,
     config::Config,
     limit::RateLimiter,
     turnstile::{FakeVerifier, Verifier},
@@ -33,6 +34,7 @@ pub fn test_state() -> AppState {
 
 pub fn test_state_with(verifier: Arc<dyn Verifier>, config: Config) -> AppState {
     AppState {
+        jobs: Arc::new(Jobs::new(config.data_dir.clone(), config.max_queue)),
         limiter: Arc::new(RateLimiter::new(config.renders_per_hour)),
         config: Arc::new(config),
         verifier,

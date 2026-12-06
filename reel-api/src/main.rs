@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use reel_api::{AppState, app, config::Config, limit::RateLimiter, turnstile::CloudflareVerifier};
+use reel_api::{AppState, app, config::Config, jobs::Jobs, limit::RateLimiter, turnstile::CloudflareVerifier};
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -12,6 +12,7 @@ async fn main() -> anyhow::Result<()> {
     let config = Config::from_env()?;
     let bind = config.bind;
     let state = AppState {
+        jobs: Arc::new(Jobs::new(config.data_dir.clone(), config.max_queue)),
         limiter: Arc::new(RateLimiter::new(config.renders_per_hour)),
         verifier: Arc::new(CloudflareVerifier::new(
             config.turnstile_secret.clone(),

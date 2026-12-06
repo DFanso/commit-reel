@@ -39,6 +39,7 @@ struct Cli {
     /// techno | acoustic | lofi | off | <path>
     #[arg(long, default_value = "techno")]
     music: String,
+    /// Frames per second of the video
     #[arg(long, default_value_t = 30)]
     fps: u32,
     /// Write the final frame as a PNG instead of rendering the video

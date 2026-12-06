@@ -78,6 +78,7 @@ pub async fn create_job(
     }
     let ip = client_ip(&headers, peer);
     if !state.verifier.verify(&req.turnstile_token, &ip).await {
+        tracing::info!(login = %req.login, "job rejected: verification failed");
         return err(StatusCode::FORBIDDEN, "verification failed, please retry");
     }
     let key = limit_key(&ip);
@@ -87,12 +88,15 @@ pub async fn create_job(
 
     // Cache hits and in-flight duplicates are free: no cooldown or limiter check.
     if let Some(found) = state.jobs.lookup(&req.login, year, &req.music) {
+        log_reuse(&req, year, &found);
         return submit_response(found);
     }
     if state.cooldown.active(now) {
+        tracing::info!(login = %req.login, "job rejected: github cooldown");
         return busy();
     }
     if let Err(wait) = state.limiter.check(&key, now) {
+        tracing::info!(login = %req.login, "job rejected: rate limited");
         let mut resp = err(
             StatusCode::TOO_MANY_REQUESTS,
             "too many renders from your network, try again later",
@@ -103,13 +107,30 @@ pub async fn create_job(
         return resp;
     }
     match state.jobs.submit(&req.login, year, &req.music, now) {
-        Submit::Full => busy(),
+        Submit::Full => {
+            tracing::info!(login = %req.login, "job rejected: queue full");
+            busy()
+        }
         Submit::New(v) => {
             state.limiter.record(&key, now);
+            tracing::info!(login = %req.login, year, music = %req.music, job = %v.id, "job submitted");
             (StatusCode::ACCEPTED, Json(v)).into_response()
         }
-        other => submit_response(other),
+        other => {
+            log_reuse(&req, year, &other);
+            submit_response(other)
+        }
     }
+}
+
+/// Logs a request answered by an existing job (cached or already rendering).
+fn log_reuse(req: &NewJob, year: i32, s: &Submit) {
+    let (kind, v) = match s {
+        Submit::Hit(v) => ("cached", v),
+        Submit::InFlight(v) => ("in flight", v),
+        _ => return,
+    };
+    tracing::info!(login = %req.login, year, music = %req.music, job = %v.id, "job reused ({kind})");
 }
 
 fn submit_response(s: Submit) -> Response {

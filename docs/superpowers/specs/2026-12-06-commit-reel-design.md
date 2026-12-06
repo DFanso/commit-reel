@@ -100,7 +100,7 @@ All of these are computed from raw API data by pure functions, which are unit-te
 | commits | **Total calendar contributions for the year** (`contributionCalendar.totalContributions`). The site's label is "commits" and we keep it, but the number covers every contribution type. That makes it agree with the month bars, best day, streak and summary, which all come from the same calendar. (My call: chosen so the numbers add up.) |
 | per-day average | commits ÷ days elapsed in the year, one decimal ("31.5") |
 | longest streak | Longest run of consecutive days with count > 0, plus its start and end dates ("Apr 16 → Jun 27") |
-| monthly totals | Calendar days summed per month; peak month = max |
+| monthly totals | Calendar days summed per month; peak month = max, plus its total and day count ("1,899 commits in 31 days") |
 | best weekday | Weekday with the highest total, plus that total ("1,898 commits on Wednesdays") |
 | stars | **All-time**, as the site labels it ("Total stars · All time"): sum of `stargazerCount` over owned, non-fork, **public** repos |
 | languages | Top 5 by bytes across owned, non-fork, **public** repos; percentages of the total |
@@ -113,7 +113,18 @@ posting, so private repo languages shouldn't leak into it.
 
 ## Slides and timing
 
-Timing comes from the recording. Main slides run about 12.6 s each. Each
+**Source of truth:** the recording wins over this doc for timing *and* for
+on-screen wording; the table below is a summary of it. Where they disagree
+(e.g. the commits reveal reads "Typing, clicking, shipping. That's 31.5
+commits a day."; the month reveal reads "Every coder has a moment. Yours was
+July" plus "1,899 commits in 31 days"), copy the recording.
+
+Slide boundaries measured from the URL changes during recording:
+year 3.2 s, intro 7.7 s, streak 13.6 s, commits 26.2 s, month 38.8 s,
+day 51.3 s, stars 63.9 s, languages 76.4 s, (ad 88.9 s, removed), summary 99.6 s.
+So the main slides run ~12.6 s each, intro ~6 s, year ~4.5 s. The summary
+holds 10 s in our video (on the site it waits for interaction; my call).
+Total ≈ 98 s. Each
 slide has 2–3 "intro lines" that cross-fade (about 3 s each), then a
 **reveal** beat (about 3–4 s) where the big stat animates in. Exact
 beats are measured from `reference/site-story.mp4`.
@@ -134,6 +145,11 @@ beats are measured from `reference/site-story.mp4`.
 slide grows and rotates until it fills the screen with the next slide's
 background colour, then the next slide's content fades and slides in.
 About 0.6–0.8 s.
+
+**Summary framing (my call):** with the carousel and buttons removed, the
+Bento card is scaled up to fill the frame width (~60 px side margins),
+vertically centred on black. `--still` writes that same full 1080×1920
+frame as a PNG.
 
 **Persistent chrome:** the top progress segments (9 of them, the current
 one filling) and the `YEAR IN CODE` header label, using the slide's

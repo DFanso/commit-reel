@@ -109,20 +109,51 @@ fn avatar_or_empty(r: Result<Vec<u8>>) -> Vec<u8> {
     })
 }
 
+/// Tries per GraphQL request. GitHub answers big queries with an occasional 502/503/504
+/// connections sometimes fail, so those are retried after 1 s, then 2 s.
+const ATTEMPTS: u32 = 3;
+
 fn gql(client: &reqwest::blocking::Client, token: &str, query: &str, vars: Value) -> Result<Value> {
-    gql_once(client, token, &json!({"query": query, "variables": vars}))
+    let body = json!({"query": query, "variables": vars});
+    let mut attempt = 1;
+    loop {
+        match gql_once(client, token, &body) {
+            Err(Attempt::Retry(e)) if attempt < ATTEMPTS => {
+                eprintln!("warning: {e:#}; retrying");
+                std::thread::sleep(Duration::from_secs(1 << (attempt - 1)));
+                attempt += 1;
+            }
+            Err(Attempt::Retry(e) | Attempt::Fatal(e)) => return Err(e),
+            Ok(v) => return Ok(v),
+        }
+    }
 }
 
-fn gql_once(client: &reqwest::blocking::Client, token: &str, body: &Value) -> Result<Value> {
-    let resp = client
+enum Attempt {
+    /// Transient: a 502/503/504 gateway error or a failed connection.
+    Retry(anyhow::Error),
+    Fatal(anyhow::Error),
+}
+
+fn gql_once(client: &reqwest::blocking::Client, token: &str, body: &Value) -> Result<Value, Attempt> {
+    let resp = match client
         .post(ENDPOINT)
         .header("Authorization", format!("bearer {token}"))
         .json(body)
         .send()
-        .context("contacting GitHub")?;
+    {
+        Ok(r) => r,
+        Err(e) if e.is_connect() => {
+            return Err(Attempt::Retry(anyhow!(e).context("contacting GitHub")));
+        }
+        Err(e) => return Err(Attempt::Fatal(anyhow!(e).context("contacting GitHub"))),
+    };
     let status = resp.status();
     if status == reqwest::StatusCode::UNAUTHORIZED {
-        bail!("GitHub token rejected (401)");
+        return Err(Attempt::Fatal(anyhow!("GitHub token rejected (401)")));
+    }
+    if matches!(status.as_u16(), 502..=504) {
+        return Err(Attempt::Retry(anyhow!("GitHub returned {status}")));
     }
     if status == reqwest::StatusCode::FORBIDDEN || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
         let header = |name: &str| resp.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
@@ -132,10 +163,12 @@ fn gql_once(client: &reqwest::blocking::Client, token: &str, body: &Value) -> Re
             retry_after: header("retry-after"),
         };
         let text = resp.text().unwrap_or_default();
-        return Err(refusal(status.as_u16(), &limit, &text, now_unix()));
+        return Err(Attempt::Fatal(refusal(status.as_u16(), &limit, &text, now_unix())));
     }
-    let resp = resp.error_for_status().context("GitHub request failed")?;
-    resp.json().context("parsing GitHub response")
+    let resp = resp
+        .error_for_status()
+        .map_err(|e| Attempt::Fatal(anyhow!(e).context("GitHub request failed")))?;
+    resp.json().map_err(|e| Attempt::Fatal(anyhow!(e).context("parsing GitHub response")))
 }
 
 fn now_unix() -> i64 {

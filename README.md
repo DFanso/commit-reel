@@ -12,7 +12,7 @@ motion. Everything is drawn in Rust (SVG per frame, rasterised with
 
 ## What you need
 
-- **Rust** (stable; built with cargo 1.100)
+- **Rust** (stable)
 - **ffmpeg** on your `PATH` (with libx264 and the AAC encoder; any normal build has them)
 - **A GitHub token**, from one of these, tried in order:
   1. `--token <t>`
@@ -93,7 +93,7 @@ All numbers come from the same contribution calendar, so they agree across slide
 ## Performance
 
 Measured on a 12-thread laptop, rendering `fixtures/sample.json` with music
-(`cargo build --release && time ./target/release/commit-reel --data fixtures/sample.json -o /tmp/p.mp4`),
+(`cargo build --release && time ./target/release/commit-reel --data fixtures/sample.json --music off -o /tmp/p.mp4`),
 2,883 frames at 1080×1920:
 
 | Stage | Time |

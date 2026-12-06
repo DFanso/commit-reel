@@ -50,7 +50,7 @@ pub fn render(s: &Stats, t: f32) -> String {
     let n = s.grid.len();
     for col in 0..5usize {
         for row in 0..4usize {
-            let level = if n >= 5 { s.grid[n - 5 + col][row] } else { 0 };
+            let level = if n >= 5 { s.grid[n - 5 + col].get(row).copied().unwrap_or(0) } else { 0 };
             let a = [0.10, 0.22, 0.38, 0.60, 0.85][(level as usize).min(4)];
             let p = ease_out_back(prog(t, 0.6 + (col + row) as f32 * 0.07, 0.35));
             let (x, y) = (76.0 + col as f32 * 88.0, 1285.0 + row as f32 * 88.0);

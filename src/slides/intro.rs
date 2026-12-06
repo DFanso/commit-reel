@@ -138,7 +138,7 @@ mod tests {
         let doc = render(&s, 2.5);
         // translate offset must push the tile fully off the 1080x1920 frame
         let tr = doc.rsplit("translate(").next().unwrap();
-        let mut it = tr.split(|c| c == ' ' || c == ')').take(2).map(|v| v.parse::<f32>().unwrap());
+        let mut it = tr.split([' ', ')']).take(2).map(|v| v.parse::<f32>().unwrap());
         let (dx, dy) = (it.next().unwrap(), it.next().unwrap());
         assert!(x + dx >= 1080.0 || y + dy >= 1920.0);
     }

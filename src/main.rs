@@ -1,6 +1,4 @@
-#[allow(dead_code)] // helpers used by upcoming slides
 mod anim;
-#[allow(dead_code)]
 mod fonts;
 mod github;
 mod music;
@@ -8,7 +6,6 @@ mod render;
 mod scene;
 mod slides;
 mod stats;
-#[allow(dead_code)]
 mod svg;
 mod timeline;
 
@@ -61,11 +58,24 @@ fn secs(d: Duration) -> String {
     format!("{:.1}s", d.as_secs_f32())
 }
 
+fn check_year(year: i32, today: chrono::NaiveDate) -> Result<()> {
+    if year > today.year() {
+        bail!("year {year} hasn't happened yet");
+    }
+    Ok(())
+}
+
 fn run() -> Result<()> {
     let cli = Cli::parse();
+    if let Some(y) = cli.year {
+        check_year(y, chrono::Local::now().date_naive())?;
+    }
     // A video needs music and ffmpeg: check both before any network call, so a missing
     // preset or ffmpeg fails fast. `--still` and `--frame-at` need neither.
     let video = cli.still.is_none() && cli.frame_at.is_none();
+    if video && cli.fps == 0 {
+        bail!("--fps must be at least 1");
+    }
     let music = if video {
         let exe_dir = std::env::current_exe()
             .ok()
@@ -136,5 +146,19 @@ fn main() {
     if let Err(e) = run() {
         eprintln!("error: {e:#}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn future_year_is_rejected() {
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 6).unwrap();
+        assert!(check_year(2026, today).is_ok());
+        assert!(check_year(2020, today).is_ok());
+        let e = check_year(2027, today).unwrap_err().to_string();
+        assert_eq!(e, "year 2027 hasn't happened yet");
     }
 }

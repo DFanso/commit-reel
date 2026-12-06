@@ -36,15 +36,6 @@ pub fn ease_out_expo(t: f32) -> f32 {
     (1.0 - 2f32.powf(-10.0 * t)) / (1.0 - 2f32.powf(-10.0))
 }
 
-/// Damped spring response, normalised so that `spring(0) == 0` and `spring(1) == 1`.
-pub fn spring(t: f32) -> f32 {
-    const K: f32 = 6.0;
-    const W: f32 = 12.0;
-    let t = clamp01(t);
-    let raw = |t: f32| 1.0 - (-K * t).exp() * (W * t).cos();
-    raw(t) / raw(1.0)
-}
-
 /// Clamped 0..1 progress of a beat that starts at `start` and lasts `dur` seconds.
 pub fn prog(t: f32, start: f32, dur: f32) -> f32 {
     if dur <= 0.0 {
@@ -89,11 +80,10 @@ mod tests {
     #[test]
     fn ease_bounds() {
         type Ease = fn(f32) -> f32;
-        let eases: [(&str, Ease); 5] = [
+        let eases: [(&str, Ease); 4] = [
             ("ease_out_cubic", ease_out_cubic),
             ("ease_in_out_cubic", ease_in_out_cubic),
             ("ease_out_back", ease_out_back),
-            ("spring", spring),
             ("ease_out_expo", ease_out_expo),
         ];
         for (name, f) in eases {

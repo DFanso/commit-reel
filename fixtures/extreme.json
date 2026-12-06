@@ -46,11 +46,13 @@
   "languages": [
     {
       "name": "Common Workflow Language",
-      "pct": 80.0
+      "pct": 80.0,
+      "color": "#B5314C"
     },
     {
       "name": "Jupyter Notebook",
-      "pct": 20.0
+      "pct": 20.0,
+      "color": "#DA5B0B"
     }
   ],
   "grid": [

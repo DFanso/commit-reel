@@ -14,7 +14,8 @@ pub struct Day {
 #[derive(Debug, Clone)]
 pub struct Repo {
     pub stars: u32,
-    pub languages: Vec<(String, u64)>,
+    /// `(name, bytes, linguist colour)`; the colour is GitHub's `Language.color`, may be null.
+    pub languages: Vec<(String, u64, Option<String>)>,
 }
 
 #[derive(Debug, Clone)]
@@ -46,6 +47,26 @@ pub struct PeakMonth {
 pub struct Lang {
     pub name: String,
     pub pct: f32,
+    /// GitHub's linguist colour (e.g. `#3178c6`), unvalidated; absent in older JSON.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
+/// Neutral grey for languages without a (valid) linguist colour.
+pub const LANG_FALLBACK: &str = "#8b8b8b";
+
+impl Lang {
+    /// The language's colour as a safe SVG fill: `#` plus 3 or 6 hex digits, else `LANG_FALLBACK`.
+    pub fn fill(&self) -> &str {
+        match self.color.as_deref() {
+            Some(c) if valid_hex(c) => c,
+            _ => LANG_FALLBACK,
+        }
+    }
+}
+
+fn valid_hex(c: &str) -> bool {
+    c.strip_prefix('#').is_some_and(|h| matches!(h.len(), 3 | 6) && h.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -127,9 +148,13 @@ fn longest_streak(days: &[Day]) -> Streak {
 
 fn top_languages(repos: &[Repo]) -> Vec<Lang> {
     let mut bytes: HashMap<&str, u64> = HashMap::new();
+    let mut colors: HashMap<&str, &str> = HashMap::new();
     for r in repos {
-        for (name, n) in &r.languages {
+        for (name, n, color) in &r.languages {
             *bytes.entry(name.as_str()).or_default() += n;
+            if let Some(c) = color {
+                colors.entry(name.as_str()).or_insert(c.as_str());
+            }
         }
     }
     let mut v: Vec<(&str, u64)> = bytes.into_iter().filter(|(_, n)| *n > 0).collect();
@@ -137,7 +162,11 @@ fn top_languages(repos: &[Repo]) -> Vec<Lang> {
     v.truncate(5);
     let total: u64 = v.iter().map(|(_, n)| n).sum();
     v.into_iter()
-        .map(|(name, n)| Lang { name: name.to_string(), pct: (n as f64 / total as f64 * 100.0) as f32 })
+        .map(|(name, n)| Lang {
+            name: name.to_string(),
+            pct: (n as f64 / total as f64 * 100.0) as f32,
+            color: colors.get(name).map(|c| c.to_string()),
+        })
         .collect()
 }
 
@@ -269,7 +298,7 @@ mod tests {
     }
 
     fn repo(langs: &[(&str, u64)]) -> Repo {
-        Repo { stars: 1, languages: langs.iter().map(|(n, b)| (n.to_string(), *b)).collect() }
+        Repo { stars: 1, languages: langs.iter().map(|(n, b)| (n.to_string(), *b, None)).collect() }
     }
 
     fn name_of(name: &str) -> String {
@@ -381,6 +410,39 @@ mod tests {
         let s = Stats::from_raw(&raw(2026, d(2026, 6, 1), vec![], repos));
         assert_eq!(s.languages.len(), 2);
         assert!((s.languages[0].pct - 90.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn aggregation_keeps_first_language_colour() {
+        let c = |s: &str| Some(s.to_string());
+        let repos = vec![
+            Repo { stars: 0, languages: vec![("Rust".into(), 50, None), ("C".into(), 10, c("#555555"))] },
+            Repo { stars: 0, languages: vec![("Rust".into(), 50, c("#dea584")), ("C".into(), 10, c("#000000"))] },
+            Repo { stars: 0, languages: vec![("Rust".into(), 5, c("#ffffff")), ("Text".into(), 1, None)] },
+        ];
+        let s = Stats::from_raw(&raw(2026, d(2026, 6, 1), vec![], repos));
+        let col = |n: &str| s.languages.iter().find(|l| l.name == n).unwrap().color.clone();
+        assert_eq!(col("Rust"), c("#dea584"), "first non-null wins");
+        assert_eq!(col("C"), c("#555555"));
+        assert_eq!(col("Text"), None);
+    }
+
+    #[test]
+    fn language_fill_validates() {
+        let l = |c: Option<&str>| Lang { name: "X".into(), pct: 1.0, color: c.map(String::from) };
+        assert_eq!(l(Some("#3178c6")).fill(), "#3178c6");
+        assert_eq!(l(Some("#F05138")).fill(), "#F05138");
+        assert_eq!(l(Some("#abc")).fill(), "#abc");
+        for bad in [None, Some(""), Some("#"), Some("3178c6"), Some("#3178c"), Some("#3178c6ff"), Some("#ggg"), Some("red"), Some("#abc\"/>")] {
+            assert_eq!(l(bad).fill(), LANG_FALLBACK, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn old_json_without_language_colour_loads() {
+        let l: Lang = serde_json::from_str(r#"{"name":"Rust","pct":30.0}"#).unwrap();
+        assert_eq!(l.color, None);
+        assert_eq!(l.fill(), LANG_FALLBACK);
     }
 
     #[test]

@@ -10,7 +10,7 @@ Compose project `commit-reel`.
 
 ## Env files (secrets, split per service)
 Never commit these; both are mode 600 (`chmod 600`), owned by root.
-- `/opt/commit-reel/api.env` (reel-api only): `GITHUB_TOKEN`, `TURNSTILE_SECRET`, optional `ALLOWED_ORIGINS`, `TURNSTILE_HOSTNAME`, `TURNSTILE_VERIFY_URL`, `RENDER_TIMEOUT_SECS`, `DATA_CAP_GB`.
+- `/opt/commit-reel/api.env` (reel-api only): `GITHUB_TOKEN`, `TURNSTILE_SECRET`, optional `ALLOWED_ORIGINS`, `TURNSTILE_HOSTNAME`, `TURNSTILE_VERIFY_URL`, `RENDER_TIMEOUT_SECS`, `DATA_CAP_GB`, and the job log trio `CF_ACCOUNT_ID`, `CF_D1_DATABASE_ID`, `CF_D1_TOKEN` (all or none).
 - `/opt/commit-reel/tunnel.env` (cloudflared-reel only): `TUNNEL_TOKEN`. cloudflared reads it from its environment, so the token never appears in the command line (argv/`Cmd`), and no `--env-file` is needed. It is still visible in `docker inspect` Config.Env to anyone with Docker access (root on acer).
 
 ## Data directory (HDD)
@@ -45,4 +45,5 @@ Configured 2026-12-06 on the `dfanso.dev` zone (free plan allows one rate-limiti
 - The route created a proxied CNAME `wrapped-api` → `<tunnel-id>.cfargotunnel.com`.
 - The frontend lives on GitHub Pages at the custom domain `wrapped.dfanso.dev` (`web/CNAME`; DNS: `wrapped` CNAME → `dfanso.github.io`, DNS-only). `dfanso.github.io/commit-reel/` redirects there.
 - `api.env` sets `ALLOWED_ORIGINS=https://wrapped.dfanso.dev,https://dfanso.github.io` and `TURNSTILE_HOSTNAME=wrapped.dfanso.dev`.
+- Job log: D1 database `commit-reel` (`ef3ab9c0-7244-4fba-9a6a-2c95c86ac0ac`), table `jobs` (`at`, `event`, `login`, `year`, `music`, `job`), one row per submission, cache reuse, rejection and render result. reel-api creates the table if missing. Its token `commit-reel reel-api (D1 job log)` has only D1 Write on this account. Browse it in the dashboard under Storage & databases → D1 → commit-reel → Console, e.g. `SELECT at, event, login FROM jobs ORDER BY id DESC LIMIT 50;`.
 - Turnstile widget `commit-reel` (hostnames `wrapped.dfanso.dev`, `dfanso.github.io`); its site key is in `web/config.js`, its secret in `api.env`.

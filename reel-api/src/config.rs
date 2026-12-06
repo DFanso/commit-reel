@@ -20,6 +20,8 @@ pub struct Config {
     pub app_dir: PathBuf,
     /// Test-only hook: extra env for the render child. Never read from the environment.
     pub extra_env: Vec<(String, String)>,
+    /// Where to keep the job log; `None` keeps it in the process log only.
+    pub d1: Option<crate::joblog::D1Config>,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -55,6 +57,16 @@ impl Config {
         let data_cap_bytes = cap_gb
             .checked_mul(1_000_000_000)
             .context("DATA_CAP_GB too large")?;
+        let d1 = match (var("CF_ACCOUNT_ID"), var("CF_D1_DATABASE_ID"), var("CF_D1_TOKEN")) {
+            (Some(account_id), Some(database_id), Some(token)) => Some(crate::joblog::D1Config {
+                api_base: var("CF_API_BASE").unwrap_or_else(|| "https://api.cloudflare.com/client/v4".into()),
+                account_id,
+                database_id,
+                token,
+            }),
+            (None, None, None) => None,
+            _ => anyhow::bail!("set all of CF_ACCOUNT_ID, CF_D1_DATABASE_ID and CF_D1_TOKEN, or none"),
+        };
         Ok(Config {
             bind: bind.parse().context("BIND")?,
             data_dir: var("DATA_DIR").unwrap_or_else(|| "/data".into()).into(),
@@ -72,6 +84,7 @@ impl Config {
             data_cap_bytes,
             app_dir: var("APP_DIR").unwrap_or_else(|| "/app".into()).into(),
             extra_env: Vec::new(),
+            d1,
         })
     }
 }
@@ -93,6 +106,7 @@ impl fmt::Debug for Config {
             .field("ttl", &self.ttl)
             .field("data_cap_bytes", &self.data_cap_bytes)
             .field("app_dir", &self.app_dir)
+            .field("d1", &self.d1)
             .finish()
     }
 }

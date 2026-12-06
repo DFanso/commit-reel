@@ -99,3 +99,21 @@ fn missing_ffmpeg_fails_before_fetch() {
     assert!(err.contains("ffmpeg not found on PATH"), "{err}");
     assert!(!err.to_lowercase().contains("token"), "{err}");
 }
+
+#[test]
+fn progress_and_poster_with_video() {
+    if !have("ffmpeg") { return; }
+    let dir = tempfile::tempdir().unwrap();
+    let (mp4, png) = (dir.path().join("o.mp4"), dir.path().join("p.png"));
+    let o = bin().args(["--data", &fixture(), "--music", "off", "--fps", "5", "--progress", "--poster"])
+        .arg(&png).arg("-o").arg(&mp4).output().unwrap();
+    assert!(o.status.success());
+    let err = String::from_utf8_lossy(&o.stderr);
+    let lines: Vec<&str> = err.lines().collect();
+    let poster_at = lines.iter().position(|l| *l == "poster ready").unwrap();
+    let first_prog = lines.iter().position(|l| l.starts_with("progress ")).unwrap();
+    assert!(poster_at < first_prog);
+    assert_eq!(*lines.iter().rev().find(|l| l.starts_with("progress ")).unwrap(), "progress 481/481"); // ceil(96.1*5)
+    assert_eq!(Pixmap::load_png(&png).unwrap().width(), 1080);
+    assert!(mp4.exists());
+}

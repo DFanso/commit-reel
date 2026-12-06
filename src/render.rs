@@ -58,8 +58,19 @@ pub fn still(s: &Stats, out: &Path) -> Result<()> {
 }
 
 pub fn video(s: &Stats, fps: u32, music: Option<&Path>, out: &Path) -> Result<Timings> {
+    video_with_progress(s, fps, music, out, &mut |_, _| {})
+}
+
+/// Like `video`, calling `on_progress(done, total)` after each chunk of frames is written.
+pub fn video_with_progress(
+    s: &Stats,
+    fps: u32,
+    music: Option<&Path>,
+    out: &Path,
+    on_progress: &mut dyn FnMut(usize, usize),
+) -> Result<Timings> {
     let part = part_path(out);
-    match video_to(s, fps, music, &part) {
+    match video_to(s, fps, music, &part, on_progress) {
         Ok(t) => finish(&part, out).map(|_| t),
         Err(e) => {
             let _ = std::fs::remove_file(&part);
@@ -94,7 +105,13 @@ fn failure_message(status: impl std::fmt::Display, write_err: Option<&std::io::E
     format!("ffmpeg failed ({status}){write}:\n{tail}")
 }
 
-fn video_to(s: &Stats, fps: u32, music: Option<&Path>, part: &Path) -> Result<Timings> {
+fn video_to(
+    s: &Stats,
+    fps: u32,
+    music: Option<&Path>,
+    part: &Path,
+    on_progress: &mut dyn FnMut(usize, usize),
+) -> Result<Timings> {
     anyhow::ensure!(fps > 0, "--fps must be at least 1");
     let total = timeline::total();
     let frames = (total * fps as f32).ceil() as usize;
@@ -157,6 +174,9 @@ fn video_to(s: &Stats, fps: u32, music: Option<&Path>, part: &Path) -> Result<Ti
             }
         }
         timings.encode += t1.elapsed();
+        if write_err.is_none() {
+            on_progress(end, frames);
+        }
         start = end;
     }
     drop(stdin);

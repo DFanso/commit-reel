@@ -32,4 +32,15 @@ Rendered files are large and short-lived, so they go on the HDD, not the root SS
 Cloudflare's always-pass test secret `1x0000000000000000000000000000000AA` returns hostname `example.com` (verified), so for local tests set `TURNSTILE_HOSTNAME=example.com`. Locally use `RENDER_CMD="/app/commit-reel --data /fixtures/sample.json --fps 2"` with `-v fixtures:/fixtures:ro` and music `off`.
 
 ## Edge rule (as configured)
-_To be filled in at deploy time._
+Configured 2026-12-06 on the `dfanso.dev` zone (free plan allows one rate-limiting rule, 10 s period, 10 s block):
+
+- **Rule:** `commit-reel job submit limit`
+- **Expression:** `(http.host eq "wrapped.dfanso.dev" and http.request.uri.path eq "/api/jobs" and http.request.method eq "POST")`
+- **Counting:** per IP, 5 requests / 10 s → **Block** for 10 s.
+- **Bot Fight Mode:** left off. On the free plan it can't be scoped or bypassed per path and may challenge the page's `fetch()` calls; Turnstile plus the app's 3 renders/IP/hour cover bots.
+
+## Tunnel (as deployed)
+
+- Tunnel `commit-reel` (`f410da81-6daf-4863-97b9-7054eff94158`), **remotely managed**: its ingress (`wrapped.dfanso.dev` → `http://reel-api:8080`) lives in the Cloudflare dashboard (Networking → Tunnels → commit-reel → Routes), so the container only needs `TUNNEL_TOKEN`.
+- The route created a proxied CNAME `wrapped` → `<tunnel-id>.cfargotunnel.com`.
+- Turnstile widget `commit-reel` (hostname `dfanso.github.io`); its site key is in `web/config.js`, its secret in `api.env`.

@@ -32,9 +32,10 @@ fn avatar(s: &Stats) -> String {
     const SZ: f32 = 440.0;
     const B: f32 = 12.0;
     let (x, y) = (80.0, 245.0);
-    let border = svg::rect(x - B, y - B, SZ + 2.0 * B, SZ + 2.0 * B, 60.0, "#ffffff");
+    // a glass frame with a soft glow around the avatar
+    let border = crate::theme::glass_tile(x - B, y - B, SZ + 2.0 * B, SZ + 2.0 * B, 60.0, crate::theme::LILAC);
     let inner = if s.avatar.is_empty() {
-        svg::rect(x, y, SZ, SZ, 48.0, "#c9c9c9")
+        svg::rect(x, y, SZ, SZ, 48.0, crate::theme::INDIGO)
     } else {
         format!(
             "<clipPath id=\"av\"><rect x=\"{x}\" y=\"{y}\" width=\"{SZ}\" height=\"{SZ}\" rx=\"48\"/></clipPath>\
@@ -64,11 +65,11 @@ pub fn render(s: &Stats, t: f32) -> String {
     let name = format!("{}.", s.display_name);
     let size = fonts::fit("Hey,", Family::Display, 900, 100.0, 190.0, NAME_BOX)
         .min(fonts::fit(&name, Family::Display, 900, 100.0, 190.0, NAME_BOX));
-    let hs = style(Family::Display, 900, 100.0, size, Anchor::Start, "#0b0b0b", 0.0);
+    let hs = style(Family::Display, 900, 100.0, size, Anchor::Start, crate::theme::AURORA_TEXT, 0.0);
     out += &rise(t, 1.5, svg::text(78.0, 923.0, &hs, "Hey,") + &svg::text(78.0, 923.0 + size * 0.88, &hs, &name));
 
     // body
-    let bs = style(Family::Body, 650, 100.0, 76.0, Anchor::Start, "#0b0b0b", 0.0);
+    let bs = style(Family::Body, 650, 100.0, 76.0, Anchor::Start, crate::theme::TEXT, 0.0);
     out += &rise(
         t,
         2.0,
@@ -83,7 +84,7 @@ pub fn render(s: &Stats, t: f32) -> String {
     out += &svg::group(
         &format!("translate({} {}) rotate({rot} {cx} {cy})", lerp(520.0, 0.0, p), lerp(620.0, 0.0, p)),
         1.0,
-        &svg::rect(x, y, w, h, 64.0, col),
+        &crate::theme::glass_tile(x, y, w, h, 64.0, col),
     );
 
     // handle + edition
@@ -91,8 +92,8 @@ pub fn render(s: &Stats, t: f32) -> String {
     let handle = format!("@{}", s.login);
     let hls = 2.4;
     let hsize = fonts::fit(&handle, Family::Mono, 700, 100.0, 32.0, 560.0 - hls * handle.chars().count() as f32);
-    let ms = style(Family::Mono, 700, 100.0, hsize, Anchor::Start, "#0b0b0b", hls);
-    let ed = style(Family::Mono, 600, 100.0, 26.0, Anchor::Start, "#0b0b0b", 6.0);
+    let ms = style(Family::Mono, 700, 100.0, hsize, Anchor::Start, crate::theme::TEXT, hls);
+    let ed = style(Family::Mono, 600, 100.0, 26.0, Anchor::Start, crate::theme::TEXT, 6.0);
     out += &svg::group(
         "",
         p,

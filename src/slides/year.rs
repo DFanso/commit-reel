@@ -23,7 +23,7 @@ fn display(size: f32, anchor: Anchor, stretch: f32, weight: u16) -> TextStyle {
         weight,
         stretch,
         size,
-        fill: "#0b0b0b".into(),
+        fill: crate::theme::TEXT.into(),
         anchor,
         letter_spacing: 0.0,
         stroke: None,
@@ -38,7 +38,7 @@ pub fn render(s: &Stats, t: f32) -> String {
     );
     let size = fonts::fit(&hi, Family::Display, 900, 110.0, 680.0, DIGITS_BOX)
         .min(fonts::fit(&lo, Family::Display, 900, 110.0, 680.0, DIGITS_BOX));
-    let st = display(size, Anchor::Start, 110.0, 900);
+    let st = TextStyle { fill: crate::theme::AURORA_TEXT.into(), ..display(size, Anchor::Start, 110.0, 900) };
     let mut out = String::new();
     for (i, (txt, base)) in [(&hi, 715.0), (&lo, 1188.0)].into_iter().enumerate() {
         let p = ease_out_cubic(prog(t, 0.0 + i as f32 * 0.12, 0.5));
@@ -51,11 +51,12 @@ pub fn render(s: &Stats, t: f32) -> String {
     for col in 0..5usize {
         for row in 0..4usize {
             let level = if n >= 5 { s.grid[n - 5 + col].get(row).copied().unwrap_or(0) } else { 0 };
-            let a = [0.10, 0.22, 0.38, 0.60, 0.85][(level as usize).min(4)];
+            let a = [0.12, 0.28, 0.48, 0.72, 1.0][(level as usize).min(4)];
+            let cell = [crate::theme::LILAC, crate::theme::VIOLET, crate::theme::VIOLET, crate::theme::CYAN, crate::theme::AQUA][(level as usize).min(4)];
             let p = ease_out_back(prog(t, 0.6 + (col + row) as f32 * 0.07, 0.35));
             let (x, y) = (76.0 + col as f32 * 88.0, 1285.0 + row as f32 * 88.0);
             let (cx, cy) = (x + 34.0, y + 34.0);
-            let body = svg::group("", a, &svg::rect(x, y, 68.0, 68.0, 14.0, "#0b0b0b"));
+            let body = svg::group("", a, &svg::rect(x, y, 68.0, 68.0, 14.0, cell));
             out += &svg::group(&format!("translate({cx} {cy}) scale({p}) translate({} {})", -cx, -cy), p.clamp(0.0, 1.0), &body);
         }
     }
@@ -64,8 +65,7 @@ pub fn render(s: &Stats, t: f32) -> String {
     let (x, ty, w, h, rot, col) = corner_tile(Slide::Year);
     let p = ease_out_back(prog(t, 1.0, 0.5)).max(0.0);
     let (cx, cy) = (x + w / 2.0, ty + h / 2.0);
-    let tile = svg::rect(cx - w / 2.0 + 12.0, cy - h / 2.0 + 10.0, w, h, 40.0, "#0b0b0b")
-        + &svg::rect(cx - w / 2.0, cy - h / 2.0, w, h, 40.0, col);
+    let tile = crate::theme::glass_tile(cx - w / 2.0, cy - h / 2.0, w, h, 40.0, col);
     out += &svg::group(&format!("translate({cx} {cy}) rotate({rot}) scale({p}) translate({} {})", -cx, -cy), 1.0, &tile);
 
     // tagline

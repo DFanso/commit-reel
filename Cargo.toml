@@ -1,3 +1,7 @@
+[workspace]
+members = [".", "reel-api"]
+resolver = "3"
+
 [package]
 name = "commit-reel"
 version = "0.1.0"

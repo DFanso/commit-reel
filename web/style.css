@@ -374,6 +374,9 @@ body:not([data-state="idle"]) .intro h1 { font-size: clamp(2rem, 9vw, 3.5rem); }
 .foot-head { color: var(--cream); margin-bottom: 4px !important; }
 .foot li a:last-child { white-space: nowrap; }
 .foot ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.foot-repo { display: grid; gap: 4px; align-content: start; }
+.foot-built { color: var(--cream); }
+.foot-built a { color: var(--lime); }
 
 /* ---------- Desktop ---------- */
 @media (min-width: 900px) {
@@ -408,6 +411,7 @@ body:not([data-state="idle"]) .intro h1 { font-size: clamp(2rem, 9vw, 3.5rem); }
   .foot {
     grid-template-columns: 1fr 2fr auto; column-gap: 40px; padding-bottom: 32px;
   }
+  .foot-repo { text-align: right; }
 }
 
 @media (prefers-reduced-motion: reduce) {

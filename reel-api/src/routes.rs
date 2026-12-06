@@ -1,6 +1,6 @@
 //! HTTP handlers for the job API.
 use std::{
-    net::SocketAddr,
+    net::{IpAddr, Ipv6Addr, SocketAddr},
     time::{Duration, Instant},
 };
 
@@ -32,6 +32,18 @@ pub struct NewJob {
 
 fn err(code: StatusCode, msg: &str) -> Response {
     (code, Json(json!({ "error": msg }))).into_response()
+}
+
+/// Rate-limit key: IPv6 addresses collapse to their /64, IPv4 and unparseable values are kept.
+fn limit_key(ip: &str) -> String {
+    match ip.trim().parse::<IpAddr>() {
+        Ok(IpAddr::V6(v6)) => {
+            let masked = Ipv6Addr::from(u128::from(v6) & (!0u128 << 64));
+            format!("{masked}/64")
+        }
+        Ok(IpAddr::V4(v4)) => v4.to_string(),
+        Err(_) => ip.trim().to_string(),
+    }
 }
 
 fn client_ip(headers: &HeaderMap, peer: Option<Extension<ConnectInfo<SocketAddr>>>) -> String {
@@ -68,6 +80,7 @@ pub async fn create_job(
     if !state.verifier.verify(&req.turnstile_token, &ip).await {
         return err(StatusCode::FORBIDDEN, "verification failed, please retry");
     }
+    let key = limit_key(&ip);
     let now = Instant::now();
     let year = validate::render_year(chrono::Utc::now().date_naive());
     let busy = || err(StatusCode::SERVICE_UNAVAILABLE, "busy, try again in a few minutes");
@@ -79,7 +92,7 @@ pub async fn create_job(
     if state.cooldown.active(now) {
         return busy();
     }
-    if let Err(wait) = state.limiter.check(&ip, now) {
+    if let Err(wait) = state.limiter.check(&key, now) {
         let mut resp = err(
             StatusCode::TOO_MANY_REQUESTS,
             "too many renders from your network, try again later",
@@ -92,7 +105,7 @@ pub async fn create_job(
     match state.jobs.submit(&req.login, year, &req.music, now) {
         Submit::Full => busy(),
         Submit::New(v) => {
-            state.limiter.record(&ip, now);
+            state.limiter.record(&key, now);
             (StatusCode::ACCEPTED, Json(v)).into_response()
         }
         other => submit_response(other),
@@ -142,10 +155,35 @@ async fn download(
     };
     let Ok(resp) = ServeFile::new(dir.join(file)).oneshot(req).await;
     let mut resp = resp.map(Body::new);
+    if !matches!(resp.status(), StatusCode::OK | StatusCode::PARTIAL_CONTENT) {
+        return resp;
+    }
     let h = resp.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
     if let Ok(v) = HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")) {
         h.insert(header::CONTENT_DISPOSITION, v);
     }
     resp
+}
+
+#[cfg(test)]
+mod tests {
+    use super::limit_key;
+
+    #[test]
+    fn ipv6_same_64_same_key() {
+        assert_eq!(limit_key("2001:db8:1:2::1"), limit_key("2001:db8:1:2:ffff:aaaa:bbbb:cccc"));
+        assert_eq!(limit_key("2001:db8:1:2::1"), "2001:db8:1:2::/64");
+    }
+
+    #[test]
+    fn ipv6_different_64_different_key() {
+        assert_ne!(limit_key("2001:db8:1:2::1"), limit_key("2001:db8:1:3::1"));
+    }
+
+    #[test]
+    fn ipv4_and_garbage_unchanged() {
+        assert_eq!(limit_key("1.2.3.4"), "1.2.3.4");
+        assert_eq!(limit_key(" not-an-ip "), "not-an-ip");
+    }
 }

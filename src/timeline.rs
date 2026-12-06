@@ -14,7 +14,7 @@ pub enum Slide {
     Summary,
 }
 
-pub const TRANSITION: f32 = 0.7;
+pub const TRANSITION: f32 = 0.6;
 
 impl Slide {
     pub const ALL: [Slide; 9] = [
@@ -48,8 +48,8 @@ pub struct SlideTime {
     pub index: usize,
     /// 0..1 of the way through `slide`.
     pub progress: f32,
-    /// Present during the last `TRANSITION` seconds of a slide (not Summary):
-    /// the next slide and the 0..1 progress of the cross-fade.
+    /// Present during the first `TRANSITION` seconds of every slide except the first:
+    /// the previous slide (the tile's origin) and the 0..1 progress of the transition.
     pub transition: Option<(Slide, f32)>,
 }
 
@@ -79,15 +79,8 @@ pub fn at(t: f32) -> SlideTime {
     let local = (t - start).max(0.0);
     let progress = (local / dur).clamp(0.0, 1.0);
 
-    let transition = if slide == Slide::Summary {
-        None
-    } else {
-        let begin = dur - TRANSITION;
-        (local >= begin).then(|| {
-            let p = ((local - begin) / TRANSITION).clamp(0.0, 1.0);
-            (Slide::ALL[index + 1], p)
-        })
-    };
+    let transition = (index > 0 && local < TRANSITION)
+        .then(|| (Slide::ALL[index - 1], (local / TRANSITION).clamp(0.0, 1.0)));
 
     SlideTime {
         slide,
@@ -118,12 +111,14 @@ mod tests {
 
     #[test]
     fn transition_window() {
-        let st = at(4.5 - 0.35);
-        assert_eq!(st.slide, Slide::Year);
-        let (next, p) = st.transition.expect("transition active");
-        assert_eq!(next, Slide::Intro);
+        let (prev, p) = at(4.5 + 0.3).transition.expect("transition active");
+        assert_eq!(prev, Slide::Year);
         assert!((p - 0.5).abs() < 0.01, "p = {p}");
+        assert_eq!(at(0.1).transition, None);
+        assert_eq!(at(4.4).transition, None);
+        assert_eq!(at(4.5 + 0.7).transition, None);
         assert_eq!(at(total() - 0.1).transition, None);
+        assert_eq!(at(total() - 10.0 + 0.1).transition.unwrap().0, Slide::Languages);
     }
 
     #[test]

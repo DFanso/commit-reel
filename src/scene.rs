@@ -42,7 +42,7 @@ pub fn transition(from: Slide, to: Slide, p: f32) -> String {
     let (cx, cy) = (lerp(cx, 540.0, q), lerp(cy, 960.0, q));
     let (w, h) = (lerp(w, 1080.0, q), lerp(h, 1920.0, q));
     let rx = lerp(w.min(h) * 0.12, 0.0, q);
-    let rot = lerp(rot, 0.0, q);
+    let rot = lerp(rot.clamp(-4.0, 4.0), 0.0, q);
     let colour = mix(rest, slides::bg(to), q);
     svg::group(
         &format!("rotate({rot} {cx} {cy})"),
@@ -90,27 +90,34 @@ pub fn chrome(slide: Slide, index: usize, progress: f32) -> String {
     out
 }
 
+/// How far the chrome has handed over from the previous slide's look to the current one
+/// (0..1), as a function of eased transition progress. Only starts once the tile covers
+/// the header region, so the chrome never flashes in the wrong colour.
+fn chrome_handoff(q: f32) -> f32 {
+    clamp01((q - 0.97) / 0.03)
+}
+
 /// Full SVG document for the frame at time `t` seconds.
 pub fn frame(s: &Stats, t: f32) -> String {
     let st = timeline::at(t);
-    let mut body = svg::rect(0.0, 0.0, 1080.0, 1920.0, 0.0, slides::bg(st.slide));
-    let (mut shown, mut index, mut progress) = (st.slide, st.index, st.progress);
+    let mut body;
     match st.transition {
-        Some((next, p)) => {
-            let q = ease_in_out_cubic(p);
-            body += &svg::group(
-                "",
-                1.0 - clamp01(q / 0.6),
-                &slides::render(st.slide, s, st.local),
-            );
-            body += &transition(st.slide, next, p);
-            if q >= 0.6 {
-                (shown, index, progress) = (next, st.index + 1, 0.0);
+        Some((prev, p)) => {
+            body = svg::rect(0.0, 0.0, 1080.0, 1920.0, 0.0, slides::bg(prev));
+            body += &slides::render(prev, s, prev.duration());
+            body += &transition(prev, st.slide, p);
+            let c = chrome_handoff(ease_in_out_cubic(p));
+            body += &svg::group("", 1.0 - c, &chrome(prev, st.index - 1, 1.0));
+            if c > 0.0 {
+                body += &svg::group("", c, &chrome(st.slide, st.index, st.progress));
             }
         }
-        None => body += &slides::render(st.slide, s, st.local),
+        None => {
+            body = svg::rect(0.0, 0.0, 1080.0, 1920.0, 0.0, slides::bg(st.slide));
+            body += &slides::render(st.slide, s, st.local);
+            body += &chrome(st.slide, st.index, st.progress);
+        }
     }
-    body += &chrome(shown, index, progress);
     svg::doc(&body)
 }
 
@@ -141,6 +148,19 @@ mod tests {
         assert_eq!(c.matches("<rect").count(), 13); // 9 tracks + 3 fills + square
         assert!(c.contains("YEAR IN CODE"));
         assert!(!c.contains("Music"));
+    }
+
+    #[test]
+    fn chrome_keeps_previous_fg_until_covered() {
+        let s = Stats::load("fixtures/sample.json").unwrap();
+        // Intro (dark chrome) -> Streak (white chrome), early in the transition.
+        let t0 = 10.5;
+        let early = frame(&s, t0 + 0.2);
+        assert!(!early.contains("#ffffff"), "white chrome while tile is partial");
+        assert_eq!(chrome_handoff(0.5), 0.0);
+        assert_eq!(chrome_handoff(1.0), 1.0);
+        let done = frame(&s, t0 + 0.7);
+        assert!(done.contains("#ffffff"));
     }
 
     #[test]

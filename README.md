@@ -1,14 +1,39 @@
+<div align="center">
+
 # commit-reel
 
+**Your GitHub year as a 60-second story video, ready for Reels, TikTok, Shorts or X.**
+
+### [▶ Make yours at wrapped.dfanso.dev](https://wrapped.dfanso.dev)
+
+No sign-in, free. Type a username and get the video and a poster.
+
+<img src="docs/media/demo.gif" width="240" alt="A commit-reel video: year, intro, streak, commits, month, day, stars, languages and summary slides">
+
+![Six slides from a reel: a 72-day streak, 10,807 commits, July as best month, 154 stars, top languages, and the summary poster](docs/media/slides.png)
+
+![Rust](https://img.shields.io/badge/Rust-2024-dea584?logo=rust&logoColor=white)
+![Output](https://img.shields.io/badge/output-1080×1920_MP4-d4ff3a)
+![No browser](https://img.shields.io/badge/rendering-resvg_+_ffmpeg-0b0b0b)
+
+</div>
+
 Turn a GitHub user's year of activity into a vertical video: a 60-second,
-1080×1920 MP4 with music, ready for Reels, TikTok, Shorts or X.
+1080×1920 MP4 with music, plus a summary poster PNG.
 
 It's a "year in code" story in nine slides: the year, a hello with your avatar,
 your longest streak, total commits, most productive month, best weekday, stars,
 top languages, and a summary card. Each slide has its own colour, type and
 motion. Everything is drawn in Rust (SVG per frame, rasterised with
 [resvg](https://github.com/linebender/resvg) across all cores) and piped to
-`ffmpeg`. No Node, no browser.
+`ffmpeg`. No Node, no browser. A full reel renders in about 15 seconds after a few
+seconds of fetching from GitHub.
+
+There are two ways to use it:
+
+- **On the web:** [wrapped.dfanso.dev](https://wrapped.dfanso.dev) (source in
+  [`web/`](web) and [`reel-api/`](reel-api), deploy notes in [`deploy/`](deploy)).
+- **As a CLI** on your own machine, described below.
 
 ## What you need
 
@@ -100,30 +125,18 @@ All numbers come from the same contribution calendar, so they agree across slide
 
 ## Performance
 
-Measured on a 12-thread laptop, rendering `fixtures/sample.json` with music
-(`cargo build --release && time ./target/release/commit-reel --data fixtures/sample.json --music off -o /tmp/p.mp4`),
-2,883 frames at 1080×1920:
+Measured on a 12-thread laptop with a release build, rendering a real account
+(`commit-reel --user DFanso --music off`): 1,802 frames at 1080×1920.
 
 | Stage | Time |
 |---|---|
-| render (SVG + rasterise, all cores) | 6.8 s |
-| encode (x264 `veryfast`, waiting on ffmpeg) | 12.1 s |
-| **total** | **19.3 s** (mean of 3 runs) |
+| fetch (GitHub GraphQL + avatar) | 8.7 s |
+| render (SVG + rasterise, all cores) | 4.9 s |
+| encode (x264 `veryfast`, waiting on ffmpeg) | 9.3 s |
+| **total** | **about 23 s** |
 
-A live run for a real account adds about 8 s of GitHub fetch (27.6 s in total).
-The first measurement of the session was 30.4 s (render 9.8 s, encode 19.8 s)
-on the same code while the machine was busier; the runs above were taken back
-to back on an otherwise idle machine.
-
-Before/after for the two speed-ups considered:
-
-- **Overlapping render and encode** (rendering chunk N+1 while chunk N goes to
-  ffmpeg): 19.3 s → 18.1 s (mean of 3 alternating runs each). Both stages are
-  CPU-bound on the same cores, so the gain is about 6%. Not kept: the run is
-  already well under the 60 s target and the extra threading isn't worth 1 s.
-- **Caching static SVG parts**: not done. Rendering is about a third of the
-  run and encoding dominates, so caching would save well under the 6.8 s
-  render time.
+Encoding is the bigger cost. Overlapping render and encode was tried and only
+saved about 6%, since both stages compete for the same cores, so it wasn't kept.
 
 ## Checking against a reference recording
 

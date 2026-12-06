@@ -40,7 +40,7 @@ const BASE_Y: f32 = 1686.0;
 const RX: f32 = 12.0;
 const MAX_STACK: u32 = 6;
 
-const NAMES: [&str; 12] = [
+pub(crate) const NAMES: [&str; 12] = [
     "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
 ];
 const LETTERS: [&str; 12] = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];

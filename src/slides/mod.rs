@@ -1,5 +1,4 @@
-//! Per-slide rendering. Colours live here; slide bodies are placeholders until
-//! each slide is implemented.
+//! Per-slide rendering: colours, shared helpers and dispatch to each slide's module.
 
 pub mod commits;
 pub mod day;
@@ -8,6 +7,7 @@ pub mod languages;
 pub mod month;
 pub mod stars;
 pub mod streak;
+pub mod summary;
 pub mod year;
 
 use crate::stats::Stats;
@@ -102,30 +102,19 @@ pub(crate) fn line_opacity(doc: &str, word: &str) -> f32 {
     doc[i..].split('"').next().unwrap().parse().unwrap()
 }
 
-/// Placeholder body: the slide name, centred.
+/// The body of `slide` at `local` seconds into it.
 pub fn render(slide: Slide, s: &Stats, local: f32) -> String {
     match slide {
-        Slide::Year => return year::render(s, local),
-        Slide::Intro => return intro::render(s, local),
-        Slide::Streak => return streak::render(s, local),
-        Slide::Commits => return commits::render(s, local),
-        Slide::Month => return month::render(s, local),
-        Slide::Day => return day::render(s, local),
-        Slide::Stars => return stars::render(s, local),
-        Slide::Languages => return languages::render(s, local),
-        _ => {}
+        Slide::Year => year::render(s, local),
+        Slide::Intro => intro::render(s, local),
+        Slide::Streak => streak::render(s, local),
+        Slide::Commits => commits::render(s, local),
+        Slide::Month => month::render(s, local),
+        Slide::Day => day::render(s, local),
+        Slide::Stars => stars::render(s, local),
+        Slide::Languages => languages::render(s, local),
+        Slide::Summary => summary::render(s, local),
     }
-    let st = TextStyle {
-        family: Family::Display,
-        weight: 800,
-        stretch: 100.0,
-        size: 120.0,
-        fill: fg(slide).to_string(),
-        anchor: Anchor::Middle,
-        letter_spacing: 0.0,
-        stroke: None,
-    };
-    svg::text(540.0, 960.0, &st, &format!("{slide:?}"))
 }
 
 #[cfg(test)]

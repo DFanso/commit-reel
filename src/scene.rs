@@ -188,6 +188,38 @@ mod tests {
         assert!(x > 900.0);
     }
 
+    /// Every 0.5 s across the whole reel: the frame parses and holds no NaN/inf numbers.
+    fn sweep(fixture: &str) {
+        let mut s = Stats::load(format!("fixtures/{fixture}.json")).unwrap();
+        s.avatar.clear();
+        let opt = resvg::usvg::Options { fontdb: crate::fonts::db().clone(), ..Default::default() };
+        let mut seen = Vec::new();
+        let mut t = 0.0;
+        while t < timeline::total() {
+            let doc = frame(&s, t);
+            assert!(!doc.contains("NaN") && !doc.contains("inf"), "{fixture}: bad number at {t}");
+            resvg::usvg::Tree::from_str(&doc, &opt).unwrap_or_else(|e| panic!("{fixture}: parse at {t}: {e}"));
+            let slide = timeline::at(t).slide;
+            if !seen.contains(&slide) {
+                seen.push(slide);
+            }
+            t += 0.5;
+        }
+        assert_eq!(seen.len(), Slide::ALL.len(), "{fixture}: every slide covered");
+        // the summary is a real card, not the placeholder
+        assert!(!frame(&s, timeline::total() - 0.001).contains(">Summary<"));
+    }
+
+    #[test]
+    fn all_slides_parse_for_empty_stats() {
+        sweep("empty");
+    }
+
+    #[test]
+    fn all_slides_parse_for_extreme_stats() {
+        sweep("extreme");
+    }
+
     #[test]
     fn tile_colour_is_next_bg() {
         for (i, s) in Slide::ALL.iter().enumerate().take(8) {

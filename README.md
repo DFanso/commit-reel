@@ -70,11 +70,11 @@ fetched, so a missing track or a missing ffmpeg fails straight away.
 
 The presets `techno`, `acoustic` and `lofi` use three bundled tracks in
 `assets/music/` (`techno-house.mp3`, `acoustic-indie.mp3`, `chill-lofi.mp3`),
-looked up under the current directory or next to the binary. All three are by
-Kevin MacLeod and licensed under CC BY 4.0, so if you publish a video made with
-them, credit them:
+looked up under the current directory or next to the binary. Two are by
+Kevin MacLeod (CC BY 4.0) and the techno track is by Alex Beroza (CC BY 3.0), so
+if you publish a video made with them, credit them:
 
-- "Laserpack" by Kevin MacLeod (https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1800018), licensed under CC BY 4.0
+- "Art Now" by Alex Beroza (feat. Snowflake) (https://ccmixter.org/files/AlexBeroza/30344), licensed under CC BY 3.0
 - "Porch Swing Days - faster" by Kevin MacLeod (https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100716), licensed under CC BY 4.0
 - "Almost Bliss" by Kevin MacLeod (https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1900015), licensed under CC BY 4.0
 

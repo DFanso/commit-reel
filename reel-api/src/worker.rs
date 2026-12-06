@@ -63,12 +63,12 @@ async fn run_job(state: &AppState, job: Job) {
     match outcome {
         Outcome::Ok => {
             state.jobs.finish_ok(&id);
-            tracing::info!(job = %id, "render ok");
+            tracing::info!(job = %id, login = %job.login, "render ok");
         }
         Outcome::Err(e) => {
             let _ = tokio::fs::remove_dir_all(&job.dir).await;
             state.jobs.finish_err(&id, e);
-            tracing::info!(job = %id, error = e, "render failed");
+            tracing::info!(job = %id, login = %job.login, error = e, "render failed");
         }
     }
 }

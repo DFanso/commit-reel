@@ -4,7 +4,8 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    env_file: /opt/commit-reel/.env
+    env_file: /opt/commit-reel/api.env
+    restart: unless-stopped
     read_only: true
     tmpfs: ["/tmp:size=256m"]
     volumes: ["/srv/share/commit-reel/data:/data"]
@@ -19,8 +20,9 @@ services:
     networks: [reel]
   cloudflared-reel:
     image: cloudflare/cloudflared:2026.12.0
-    command: tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}
-    env_file: /opt/commit-reel/.env
+    command: tunnel --no-autoupdate run
+    env_file: /opt/commit-reel/tunnel.env
+    restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

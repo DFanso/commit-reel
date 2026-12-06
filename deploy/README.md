@@ -8,18 +8,17 @@ Compose project `commit-reel`.
 
 **reel-api must never get published ports.** It trusts `CF-Connecting-IP`, so it must only be reachable through the tunnel.
 
-## Env file
-`/opt/commit-reel/.env` (referenced by `env_file:` for both services; never commit it). Keys:
-`GITHUB_TOKEN`, `TURNSTILE_SECRET`, `TUNNEL_TOKEN`, `ALLOWED_ORIGINS`.
-Optional: `TURNSTILE_HOSTNAME`, `TURNSTILE_VERIFY_URL`, `RENDER_TIMEOUT_SECS`, `DATA_CAP_GB`.
-Note: compose expands `${TUNNEL_TOKEN}` from the shell/project `.env`, so run with `--env-file /opt/commit-reel/.env`.
+## Env files (secrets, split per service)
+Never commit these; both are mode 600 (`chmod 600`), owned by root.
+- `/opt/commit-reel/api.env` (reel-api only): `GITHUB_TOKEN`, `TURNSTILE_SECRET`, optional `ALLOWED_ORIGINS`, `TURNSTILE_HOSTNAME`, `TURNSTILE_VERIFY_URL`, `RENDER_TIMEOUT_SECS`, `DATA_CAP_GB`.
+- `/opt/commit-reel/tunnel.env` (cloudflared-reel only): `TUNNEL_TOKEN`. cloudflared reads it from its environment, so the token never appears in the command line or `docker inspect` args, and no `--env-file` is needed.
 
 ## Data directory (HDD)
     sudo mkdir -p /srv/share/commit-reel/data && sudo chown 10001:10001 /srv/share/commit-reel/data
 Rendered files are large and short-lived, so they go on the HDD, not the root SSD. The container runs as uid 10001 with a read-only root fs, so this directory must be owned by it.
 
 ## Run
-    docker compose -p commit-reel --env-file /opt/commit-reel/.env -f deploy/compose.yml up -d --build
+    docker compose -p commit-reel -f deploy/compose.yml up -d --build
     docker compose -p commit-reel -f deploy/compose.yml logs -f
     docker compose -p commit-reel -f deploy/compose.yml down
 

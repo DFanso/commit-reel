@@ -70,9 +70,9 @@ pub fn video(s: &Stats, fps: u32, music: Option<&Path>, out: &Path) -> Result<Ti
 
 /// Move the finished `.part` file to `out`; if that fails, remove the `.part` file too.
 fn finish(part: &Path, out: &Path) -> Result<()> {
-    std::fs::rename(part, out).or_else(|e| {
+    std::fs::rename(part, out).map_err(|e| {
         let _ = std::fs::remove_file(part);
-        Err(anyhow!(e).context(format!("renaming {} to {}", part.display(), out.display())))
+        anyhow!(e).context(format!("renaming {} to {}", part.display(), out.display()))
     })
 }
 

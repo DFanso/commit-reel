@@ -142,7 +142,7 @@ fn top_languages(repos: &[Repo]) -> Vec<Lang> {
 }
 
 /// Last day counted for the report: `today`, but never past Dec 31 of `year`.
-fn range_end(year: i32, today: NaiveDate) -> NaiveDate {
+pub(crate) fn range_end(year: i32, today: NaiveDate) -> NaiveDate {
     match NaiveDate::from_ymd_opt(year, 12, 31) {
         Some(last) => today.min(last),
         None => today,

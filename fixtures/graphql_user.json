@@ -1,0 +1,4 @@
+{"data":{"user":{"login":"octocat","name":"The Octocat","avatarUrl":"https://avatars.githubusercontent.com/u/583231?v=4","contributionsCollection":{"contributionCalendar":{"weeks":[
+{"contributionDays":[{"date":"2026-01-01","contributionCount":0,"contributionLevel":"NONE"},{"date":"2026-01-02","contributionCount":3,"contributionLevel":"SECOND_QUARTILE"}]},
+{"contributionDays":[{"date":"2026-01-03","contributionCount":9,"contributionLevel":"FOURTH_QUARTILE"},{"date":"2026-01-04","contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"date":"2026-01-05","contributionCount":5,"contributionLevel":"THIRD_QUARTILE"}]}
+]}}}}}

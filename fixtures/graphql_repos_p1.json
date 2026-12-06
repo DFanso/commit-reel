@@ -1,0 +1,4 @@
+{"data":{"user":{"repositories":{"pageInfo":{"hasNextPage":true,"endCursor":"CURSOR1"},"nodes":[
+{"stargazerCount":10,"languages":{"edges":[{"size":900,"node":{"name":"Rust"}},{"size":100,"node":{"name":"Shell"}}]}},
+{"stargazerCount":0,"languages":{"edges":[]}}
+]}}}}

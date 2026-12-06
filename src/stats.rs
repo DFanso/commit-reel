@@ -170,16 +170,14 @@ fn build_grid(raw: &RawData) -> Vec<[u8; 7]> {
     grid
 }
 
-/// First word of the profile name, minus characters the display face has no glyph for
+/// First word of the profile name, minus characters no bundled face has a glyph for
 /// (CJK, emoji: they would render as tofu boxes). Falls back to `login` if nothing is left.
 fn display_name(name: Option<&str>, login: &str) -> String {
-    name.map(|n| {
-        n.chars()
-            .filter(|c| c.is_whitespace() || crate::fonts::has_glyph(*c, crate::fonts::Family::Display))
-            .collect::<String>()
-    })
-    .and_then(|n| n.split_whitespace().next().map(String::from))
-    .unwrap_or_else(|| login.to_string())
+    name.and_then(|n| n.split_whitespace().next())
+        .map(|w| w.chars().filter(|c| crate::fonts::has_any_glyph(*c)).collect::<String>())
+        .map(|w| w.trim().to_string())
+        .filter(|w| !w.is_empty())
+        .unwrap_or_else(|| login.to_string())
 }
 
 impl Stats {
@@ -285,13 +283,19 @@ mod tests {
         assert_eq!(name_of("\u{738b}\u{5c0f}\u{660e}"), "octo");
         let n = name_of("Tom & \"Jerry\" <dev> \u{1f680}");
         assert!(!n.contains('\u{1f680}') && n == n.trim(), "{n:?}");
-        assert_eq!(name_of("\u{1f680} Tom"), "Tom");
+        // the first word is taken before filtering, so an emoji-only first word means login
+        assert_eq!(name_of("\u{1f680} Tom"), "octo");
         assert_eq!(name_of("Tom\u{1f680}"), "Tom");
         // accented Latin and Vietnamese are in Archivo and kept
         assert_eq!(name_of("\u{141}ukasz Zo\u{eb}"), "\u{141}ukasz");
         assert_eq!(name_of("Nguy\u{1ec5}n"), "Nguy\u{1ec5}n");
-        // Archivo has no Cyrillic, so a Cyrillic-only name falls back to the login
-        assert_eq!(name_of("\u{41f}\u{435}\u{442}\u{440}"), "octo");
+        // Inter and JetBrains Mono cover Cyrillic, so resvg falls back and it is kept
+        assert_eq!(name_of("\u{41f}\u{451}\u{442}\u{440}"), "\u{41f}\u{451}\u{442}\u{440}");
+        assert_eq!(name_of("\u{41f}\u{451}\u{442}\u{440} Ivanov"), "\u{41f}\u{451}\u{442}\u{440}");
+        assert_eq!(name_of("\u{738b}\u{5c0f}\u{660e}"), "octo");
+        assert_eq!(name_of("\u{738b}\u{5c0f}\u{660e} Wang"), "octo");
+        assert_eq!(name_of("Jo\u{738b}hn Smith"), "John");
+        assert_eq!(name_of("Tom & \"Jerry\" <dev> \u{1f680}"), "Tom");
     }
 
     #[test]

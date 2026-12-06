@@ -100,7 +100,6 @@ async fn render(state: &AppState, job: &Job) -> Outcome {
         .arg(&poster)
         .arg("-o")
         .arg(&video)
-        .process_group(0)
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .env("HOME", "/tmp")
@@ -111,6 +110,9 @@ async fn render(state: &AppState, job: &Job) -> Outcome {
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    // Own process group, so a timeout can kill the CLI and the ffmpeg it started.
+    #[cfg(unix)]
+    cmd.process_group(0);
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
@@ -149,10 +151,7 @@ async fn render(state: &AppState, job: &Job) -> Outcome {
         Ok(Ok(s)) => s,
         Ok(Err(_)) => return Outcome::Err(FAILED),
         Err(_) => {
-            if let Some(pid) = pid {
-                // SAFETY: plain syscall; negative-pid semantics handled by killpg.
-                unsafe { libc::killpg(pid as libc::pid_t, libc::SIGKILL) };
-            }
+            kill_tree(&mut child, pid);
             let _ = child.wait().await;
             return Outcome::Err(FAILED);
         }
@@ -173,6 +172,22 @@ async fn render(state: &AppState, job: &Job) -> Outcome {
         }
         _ => Outcome::Err(FAILED),
     }
+}
+
+/// Kill the render and everything it started (its process group on Unix).
+#[cfg(unix)]
+fn kill_tree(_child: &mut tokio::process::Child, pid: Option<u32>) {
+    if let Some(pid) = pid {
+        // SAFETY: plain syscall; negative-pid semantics handled by killpg.
+        unsafe { libc::killpg(pid as libc::pid_t, libc::SIGKILL) };
+    }
+}
+
+/// Elsewhere there are no process groups: kill the CLI itself, which closes ffmpeg's
+/// stdin so it exits too. Lets the API build and run its tests on Windows.
+#[cfg(not(unix))]
+fn kill_tree(child: &mut tokio::process::Child, _pid: Option<u32>) {
+    let _ = child.start_kill();
 }
 
 async fn file_exists(p: &Path) -> bool {

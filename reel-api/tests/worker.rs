@@ -3,7 +3,7 @@ use std::{path::PathBuf, sync::Arc, time::{Duration, Instant}};
 use reel_api::{
     AppState,
     jobs::{Status, Submit},
-    testutil::{test_config, test_state_with},
+    testutil::{fake_render_cmd, test_config, test_state_with},
     turnstile::FakeVerifier,
 };
 
@@ -11,7 +11,7 @@ fn setup(mode: &str, marker: &str) -> (AppState, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let mut c = test_config();
     c.data_dir = dir.path().to_path_buf();
-    c.render_cmd = vec![concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fake-render.sh").into()];
+    c.render_cmd = fake_render_cmd();
     c.render_timeout = Duration::from_secs(2);
     c.extra_env = vec![("FAKE_MODE".into(), mode.into()), ("FAKE_MARKER".into(), marker.into())];
     let state = test_state_with(Arc::new(FakeVerifier(true)), c);
@@ -80,10 +80,13 @@ async fn ratelimit_sets_cooldown() {
     assert!(state.cooldown.active(Instant::now()));
 }
 
+#[cfg(unix)]
 fn pgrep(marker: &str) -> bool {
     std::process::Command::new("pgrep").args(["-f", marker]).output().unwrap().status.success()
 }
 
+// pgrep and process groups are Unix-only.
+#[cfg(unix)]
 #[tokio::test]
 async fn timeout_kills_and_cleans() {
     let marker = format!("reelmark{:032x}", rand::random::<u128>());
@@ -105,6 +108,7 @@ async fn timeout_kills_and_cleans() {
     assert!(!pgrep(&marker), "grandchild survived group kill");
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn job_after_timeout_completes() {
     let marker = format!("reelmark{:032x}", rand::random::<u128>());

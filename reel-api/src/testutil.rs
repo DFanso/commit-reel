@@ -32,6 +32,13 @@ pub fn test_config() -> Config {
     }
 }
 
+/// `RENDER_CMD` for the fake CLI in `tests/fake-render.sh`. Outside Unix a script can't
+/// be run directly, so it goes through `bash` (Git Bash on Windows).
+pub fn fake_render_cmd() -> Vec<String> {
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fake-render.sh");
+    if cfg!(unix) { vec![script.into()] } else { vec!["bash".into(), script.into()] }
+}
+
 pub fn test_state() -> AppState {
     test_state_with(Arc::new(FakeVerifier(true)), test_config())
 }

@@ -4,6 +4,7 @@ use std::sync::Arc;
 use reel_api::{AppState, app, config::Config, jobs::Jobs, limit::RateLimiter, turnstile::CloudflareVerifier};
 use tracing_subscriber::EnvFilter;
 
+#[cfg(unix)]
 async fn shutdown_signal() {
     use tokio::signal::unix::{SignalKind, signal};
     let mut term = signal(SignalKind::terminate()).expect("sigterm handler");
@@ -11,6 +12,13 @@ async fn shutdown_signal() {
         _ = term.recv() => {}
         _ = tokio::signal::ctrl_c() => {}
     }
+    tracing::info!("shutting down");
+}
+
+/// No SIGTERM outside Unix: Ctrl+C only.
+#[cfg(not(unix))]
+async fn shutdown_signal() {
+    let _ = tokio::signal::ctrl_c().await;
     tracing::info!("shutting down");
 }
 

@@ -262,7 +262,7 @@ The layout follows the spec's "Summary framing" and `docs/reference/bento-summar
 - Row 2: Best month (lavender), Best day (orange, 3-letter name), Stars (blue with white text and a sparkle).
 - Languages: a label, the top name on the right, a segmented bar in lime/pink/lavender/orange/blue order, and a legend with dots and `{name} {pct}%`.
 - Power level: an outlined pill with the label on the left and the tier on the right.
-- The contribution grid: dots by level (`#1a1a1a`, `#0e4429`, `#006d32`, `#26a641`, `#39d353`), with 255 cells left blank.
+- The contribution grid: dots by level (reference greens `#0f1f11`, `#17421e`, `#226f2f`, `#2da040`, `#39d353`), with 255 cells left blank.
 - Footer: `@login · {year}`.
 
 Animation over the first 3.5 s: tiles pop in staggered by 0.12 s, numbers count up, bars grow, the language bar fills, the pill pops, and the grid lights up in a diagonal sweep. Hold after that.

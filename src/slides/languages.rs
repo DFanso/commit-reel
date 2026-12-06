@@ -36,9 +36,9 @@ pub const CARD_ROT: f32 = -2.5;
 /// Width available to the reveal headline.
 pub const HEADLINE_BOX: f32 = 912.0;
 
-const INK: &str = "#0b0b0b";
-const LIME: &str = "#d4ff3a";
-const CREAM: &str = "#f3f1ec";
+const INK: &str = crate::theme::TEXT;
+const LIME: &str = crate::theme::CYAN;
+const CREAM: &str = crate::theme::TEXT;
 /// Intro blocks roll by their own height (two 85 px lines).
 const ROLL: f32 = 170.0;
 /// The #1 card: (x, y, w, h) before rotation about its centre.
@@ -79,7 +79,7 @@ fn card(l: &Lang, t: f32) -> String {
     }
     let (x, y, w, h) = CARD;
     let (cx, cy) = (x + w / 2.0, y + h / 2.0);
-    let mut body = svg::rect(x, y, w, h, 40.0, INK);
+    let mut body = crate::theme::glass_tile(x, y, w, h, 40.0, crate::theme::INDIGO);
     let one = style(Family::Display, 900, 125.0, 160.0, Anchor::Start, LIME, 0.0);
     body += &svg::text(x + 64.0, y + 184.0, &one, "1");
     let size = fonts::fit(&l.name, Family::Display, NAME_WEIGHT, NAME_STRETCH, CARD_NAME_SIZE, CARD_NAME_BOX);
@@ -94,7 +94,7 @@ fn card(l: &Lang, t: f32) -> String {
 }
 
 fn rows(langs: &[Lang], t: f32) -> String {
-    let rank = style(Family::Display, 900, 125.0, 84.0, Anchor::Start, INK, 0.0);
+    let rank = style(Family::Display, 900, 125.0, 84.0, Anchor::Start, crate::theme::AURORA_TEXT, 0.0);
     let ps = style(Family::Mono, 700, 100.0, 30.0, Anchor::End, INK, 0.0);
     let mut out = String::new();
     for (k, l) in langs.iter().enumerate().skip(1) {
@@ -110,7 +110,7 @@ fn rows(langs: &[Lang], t: f32) -> String {
             + &svg::text(240.0, y, &ns, &l.name)
             + &svg::text(1000.0, y, &ps, &pct_text(l, t, at));
         if k + 1 < langs.len() {
-            row += &svg::rect(86.0, y + 44.0, 914.0, 3.0, 0.0, INK);
+            row += &svg::rect(86.0, y + 44.0, 914.0, 3.0, 0.0, crate::theme::MUTED);
         }
         out += &svg::group(&format!("translate({} 0)", (1.0 - p) * 100.0), p, &row);
     }

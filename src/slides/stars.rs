@@ -28,11 +28,11 @@ pub const NUMBER_WEIGHT: u16 = 900;
 pub const NUMBER_STRETCH: f32 = 125.0;
 pub const NUMBER_SIZE: f32 = 415.0;
 
-const LIME: &str = "#d4ff3a";
-const PINK: &str = "#ff4fb0";
-const WHITE: &str = "#ffffff";
-const LAVENDER: &str = "#c9b8ff";
-const CREAM: &str = "#f3f1ec";
+const LIME: &str = crate::theme::GOLD;
+const PINK: &str = crate::theme::MAGENTA;
+const WHITE: &str = crate::theme::TEXT;
+const LAVENDER: &str = crate::theme::LILAC;
+const CREAM: &str = crate::theme::TEXT;
 /// Intro blocks roll by their own height (two 85 px lines).
 const ROLL: f32 = 170.0;
 const COUNT_START: f32 = 6.78;
@@ -172,7 +172,7 @@ mod tests {
         for l in ["You didn&apos;t", "reach. You", "collected.", "They say reach", "for the stars."] {
             assert!(doc.contains(&format!(">{l}<")), "{l}");
         }
-        assert!(doc.contains("#d4ff3a"));
+        assert!(doc.contains(crate::theme::GOLD));
     }
 
     #[test]
@@ -207,7 +207,7 @@ mod tests {
         let s = sample();
         // four sparkle colours at rest; none before the transition ends
         let rest = render(&s, 12.6);
-        for c in ["#d4ff3a", "#ff4fb0", "#ffffff", "#c9b8ff"] {
+        for c in [crate::theme::GOLD, crate::theme::MAGENTA, crate::theme::TEXT, crate::theme::LILAC] {
             assert!(rest.contains(&format!(" Z\" fill=\"{c}\"")), "{c}");
         }
         assert!(!render(&s, 0.5).contains("<path"));

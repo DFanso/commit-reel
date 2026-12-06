@@ -31,7 +31,7 @@ pub const STRETCH: f32 = 125.0;
 /// Width the wrapped stat line may use (left of the black tile).
 pub const STAT_BOX: f32 = 580.0;
 
-const INK: &str = "#0b0b0b";
+const INK: &str = crate::theme::TEXT;
 /// Intro blocks roll by their own height (two 85 px lines).
 const ROLL: f32 = 170.0;
 const DAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -97,7 +97,7 @@ fn list(s: &Stats, t: f32) -> String {
     let mut outline = style(Family::Display, OUTLINE_WEIGHT, STRETCH, size, Anchor::Start, "none", 0.0);
     outline.stroke = Some((INK.into(), 4.5));
     let fill = style(Family::Display, OUTLINE_WEIGHT, STRETCH, size, Anchor::Start, INK, 0.0);
-    let solid = style(Family::Display, SOLID_WEIGHT, STRETCH, size, Anchor::Start, INK, 0.0);
+    let solid = style(Family::Display, SOLID_WEIGHT, STRETCH, size, Anchor::Start, crate::theme::AURORA_TEXT, 0.0);
 
     let mut out = String::new();
     for (i, name) in DAYS.iter().enumerate() {
@@ -233,9 +233,9 @@ mod tests {
         let s = sample();
         let doc = render(&s, 12.6);
         assert!(!element(&doc, "Wednesday").contains("stroke="));
-        assert!(element(&doc, "Wednesday").contains("fill=\"#0b0b0b\""));
+        assert!(element(&doc, "Wednesday").contains("fill=\"url(#aurora-text)\""));
         for d in ["Monday", "Tuesday", "Thursday", "Friday", "Saturday", "Sunday"] {
-            assert!(element(&doc, d).contains("stroke=\"#0b0b0b\""), "{d} not outlined");
+            assert!(element(&doc, d).contains(&format!("stroke=\"{}\"", crate::theme::TEXT)), "{d} not outlined");
         }
         assert!((opacity(&doc, "Saturday") - WEEKEND_OPACITY).abs() < 1e-3);
         assert!((opacity(&doc, "Sunday") - WEEKEND_OPACITY).abs() < 1e-3);

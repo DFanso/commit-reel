@@ -27,7 +27,7 @@ pub const NAME_WEIGHT: u16 = 900;
 pub const NAME_STRETCH: f32 = 118.0;
 pub const NAME_SIZE: f32 = 240.0;
 
-const INK: &str = "#0b0b0b";
+const INK: &str = crate::theme::TEXT;
 /// Intro blocks roll by their own height (two 85 px lines).
 const ROLL: f32 = 170.0;
 /// Opacity of the dim (non-peak) squares: black over orange.
@@ -106,7 +106,7 @@ fn grid(s: &Stats, t: f32) -> String {
         for j in 1..=stack_height(s.months[c], pk.total) {
             let y = BASE_Y - j as f32 * PITCH_Y;
             out += &if is_peak {
-                grow(x, y, ease_out_cubic(prog(t, 7.3 + (j - 1) as f32 * 0.05, 0.12)), INK, 1.0)
+                grow(x, y, ease_out_cubic(prog(t, 7.3 + (j - 1) as f32 * 0.05, 0.12)), crate::theme::GOLD, 1.0)
             } else {
                 grow(x, y, ease_out_cubic(prog(t, 6.9 + c as f32 * 0.012 + (j - 1) as f32 * 0.06, 0.15)), INK, DIM)
             };
@@ -139,7 +139,7 @@ pub fn render(s: &Stats, t: f32) -> String {
 
     let name = s.peak_month.as_ref().map_or("\u{2014}", |p| NAMES[p.index.min(11)]);
     let size = fonts::fit(name, Family::Display, NAME_WEIGHT, NAME_STRETCH, NAME_SIZE, MONTH_BOX);
-    let ns = style(Family::Display, NAME_WEIGHT, NAME_STRETCH, size, Anchor::Start, INK, 0.0);
+    let ns = style(Family::Display, NAME_WEIGHT, NAME_STRETCH, size, Anchor::Start, crate::theme::AURORA_TEXT, 0.0);
     let p = ease_out_cubic(prog(t, 8.0, 0.5));
     if p > 0.0 {
         out += &rise(p, 40.0, svg::text(80.0, 830.0, &ns, name));

@@ -22,7 +22,7 @@ use crate::timeline::Slide;
 /// Width available to the giant lime number.
 pub const NUMBER_BOX: f32 = 900.0;
 
-const LIME: &str = "#d4ff3a";
+const LIME: &str = crate::theme::CYAN;
 /// The count-up: front-loaded (expo) like the recording, which starts it just before the
 /// 7.0 s beat (fitted to 29 / 50 / 62 at 7.0 / 7.15 / 7.3 s).
 const COUNT_START: f32 = 6.89;
@@ -49,7 +49,7 @@ pub fn render(s: &Stats, t: f32) -> String {
     out += &svg::group("", p, &svg::text(84.0, 362.0, &ls, "LONGEST STREAK"));
 
     // intro lines
-    let body = style(Family::Display, 700, 108.0, 70.0, Anchor::Start, "#ffffff", 0.0);
+    let body = style(Family::Display, 700, 108.0, 70.0, Anchor::Start, crate::theme::TEXT, 0.0);
     let mut rolled = String::new();
     for (start, end, txt) in [
         (1.0, 2.95, "Consistency is key..."),
@@ -73,7 +73,7 @@ pub fn render(s: &Stats, t: f32) -> String {
     }
     let fin = count(days, 1.0);
     let size = fonts::fit(&fin, Family::Display, 900, 125.0, 580.0, NUMBER_BOX);
-    let num = style(Family::Display, 900, 125.0, size, Anchor::Start, LIME, 0.0);
+    let num = style(Family::Display, 900, 125.0, size, Anchor::Start, crate::theme::AURORA_TEXT, 0.0);
     if t >= COUNT_START {
         // the number fades in while it counts
         let o = ease_out_cubic(prog(t, COUNT_START, 0.35));
@@ -81,7 +81,7 @@ pub fn render(s: &Stats, t: f32) -> String {
         out += &svg::group("", o, &svg::text(84.0, 1064.0, &num, &shown));
     }
     if t >= 7.0 {
-        let ds = style(Family::Display, 800, 125.0, 112.0, Anchor::Start, "#f3f1ec", 0.0);
+        let ds = style(Family::Display, 800, 125.0, 112.0, Anchor::Start, crate::theme::TEXT, 0.0);
         let ds_size = fonts::fit("days straight.", Family::Display, 800, 125.0, 112.0, 930.0);
         let ds = crate::svg::TextStyle { size: ds_size, ..ds };
         let p = ease_out_cubic(prog(t, 7.0, 0.5));
@@ -103,7 +103,7 @@ pub fn render(s: &Stats, t: f32) -> String {
 
     let p = ease_out_cubic(prog(t, 7.25, 0.5));
     if p > 0.0 {
-        let ms = style(Family::Mono, 500, 100.0, 28.0, Anchor::Start, "#ffffff", 2.6);
+        let ms = style(Family::Mono, 500, 100.0, 28.0, Anchor::Start, crate::theme::TEXT, 2.6);
         out += &rise(
             p,
             20.0,

@@ -10,7 +10,7 @@ No sign-in, free. Type a username and get the video and a poster.
 
 <img src="docs/media/demo.gif" width="240" alt="A commit-reel video: year, intro, streak, commits, month, day, stars, languages and summary slides">
 
-![Six slides from a reel: a 72-day streak, 10,807 commits, July as best month, 154 stars, top languages, and the summary poster](docs/media/slides.png)
+![Six slides from a reel: a 72-day streak, 10,829 commits, July as best month, 154 stars, top languages, and the summary poster](docs/media/slides.png)
 
 ![Rust](https://img.shields.io/badge/Rust-2024-dea584?logo=rust&logoColor=white)
 ![Output](https://img.shields.io/badge/output-1080×1920_MP4-d4ff3a)

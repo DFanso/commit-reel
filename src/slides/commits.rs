@@ -29,7 +29,7 @@ const COUNT_DUR: f32 = 1.6;
 /// Pattern scroll speed in px/s (constant).
 pub const SCROLL_SPEED: f32 = 70.0;
 
-const INK: &str = "#0b0b0b";
+const INK: &str = crate::theme::TEXT;
 /// Intro blocks roll by the two-line block height.
 const ROLL: f32 = 172.0;
 /// Band the intro lines roll through (the recording clips them at these edges).
@@ -76,7 +76,7 @@ pub fn render(s: &Stats, t: f32) -> String {
         out += &rise(p, 40.0, svg::text(84.0, 908.0, &ls, "TOTAL COMMITS"));
         let fin = count(s.commits, 1.0);
         let size = fonts::fit(&fin, Family::Display, 900, 125.0, 220.0, NUMBER_BOX);
-        let ns = style(Family::Display, 900, 125.0, size, Anchor::Start, INK, 0.0);
+        let ns = style(Family::Display, 900, 125.0, size, Anchor::Start, crate::theme::AURORA_TEXT, 0.0);
         let shown = count_frac(s.commits, ease_out_expo(prog(t, COUNT_START, COUNT_DUR)));
         out += &rise(p, 40.0, svg::text(84.0, 1130.0, &ns, &shown));
 

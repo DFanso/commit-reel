@@ -10,16 +10,43 @@ use crate::timeline;
 
 use resvg::{tiny_skia, usvg};
 
-/// Rasterise an SVG string to a pixmap using the bundled fonts.
-pub fn rasterize(svg: &str) -> Result<tiny_skia::Pixmap> {
+fn parse(svg: &str) -> Result<usvg::Tree> {
     let opt = usvg::Options {
         fontdb: crate::fonts::db().clone(),
         ..Default::default()
     };
-    let tree = usvg::Tree::from_str(svg, &opt).context("parsing svg")?;
+    usvg::Tree::from_str(svg, &opt).context("parsing svg")
+}
+
+/// Rasterise an SVG string to a pixmap using the bundled fonts.
+pub fn rasterize(svg: &str) -> Result<tiny_skia::Pixmap> {
+    let tree = parse(svg)?;
     let size = tree.size().to_int_size();
     let mut pm = tiny_skia::Pixmap::new(size.width(), size.height()).context("allocating pixmap")?;
     resvg::render(&tree, tiny_skia::Transform::identity(), &mut pm.as_mut());
+    Ok(pm)
+}
+
+/// Draw an SVG string over an existing pixmap.
+fn rasterize_onto(svg: &str, pm: &mut tiny_skia::Pixmap) -> Result<()> {
+    let tree = parse(svg)?;
+    resvg::render(&tree, tiny_skia::Transform::identity(), &mut pm.as_mut());
+    Ok(())
+}
+
+/// Each slide's still backdrop, rendered once (`theme::backdrop`), indexed by slide.
+fn backdrops() -> Result<Vec<tiny_skia::Pixmap>> {
+    timeline::Slide::ALL
+        .par_iter()
+        .map(|s| rasterize(&crate::svg::doc(&(crate::theme::defs() + &crate::theme::backdrop(*s)))))
+        .collect()
+}
+
+/// The video frame at reel time `t`: its slide's cached backdrop with the frame drawn over it.
+fn video_frame(s: &Stats, t: f32, backs: &[tiny_skia::Pixmap]) -> Result<tiny_skia::Pixmap> {
+    let (back, over) = crate::scene::overlay(s, t);
+    let mut pm = backs[back as usize].clone();
+    rasterize_onto(&over, &mut pm)?;
     Ok(pm)
 }
 
@@ -146,6 +173,18 @@ fn video_to(
     });
 
     let mut timings = Timings::default();
+    let t0 = Instant::now();
+    let backs = match backdrops() {
+        Ok(b) => b,
+        Err(e) => {
+            drop(stdin);
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = err_thread.join();
+            return Err(e);
+        }
+    };
+    timings.render += t0.elapsed();
     let mut write_err = None;
     let mut start = 0;
     while start < frames && write_err.is_none() {
@@ -153,7 +192,7 @@ fn video_to(
         let t0 = Instant::now();
         let pixmaps: Result<Vec<_>> = (start..end)
             .into_par_iter()
-            .map(|i| rasterize(&crate::scene::frame(s, timeline::at_video(i as f32 / fps as f32))))
+            .map(|i| video_frame(s, timeline::at_video(i as f32 / fps as f32), &backs))
             .collect();
         timings.render += t0.elapsed();
         let pixmaps = match pixmaps {

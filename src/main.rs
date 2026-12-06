@@ -7,6 +7,7 @@ mod scene;
 mod slides;
 mod stats;
 mod svg;
+mod theme;
 mod timeline;
 
 use std::path::PathBuf;

@@ -53,23 +53,25 @@ const RISE_DUR: f32 = 0.5;
 const FADE_DUR: f32 = 0.15;
 const CONFETTI_AT: f32 = 1.54;
 
-const INK: &str = "#0b0b0b";
-const CREAM: &str = "#f3f1ec";
-const LIME: &str = "#d4ff3a";
-const GREEN: &str = "#39d353";
-const PINK: &str = "#ff4fb0";
-const LAVENDER: &str = "#c9b8ff";
-const ORANGE: &str = "#ff6a1f";
-const BLUE: &str = "#2f3bff";
-const EDGE: &str = "#2c2c2b";
-const OUTLINE: &str = "#c2c1bb";
-const SPARKLE: &str = "#e2e1f0";
+/// Text and marks on the glass tiles.
+const INK: &str = crate::theme::TEXT;
+const CREAM: &str = crate::theme::TEXT;
+const LIME: &str = crate::theme::CYAN;
+const GREEN: &str = crate::theme::AQUA;
+const PINK: &str = crate::theme::MAGENTA;
+const LAVENDER: &str = crate::theme::VIOLET;
+const ORANGE: &str = crate::theme::FLARE;
+const BLUE: &str = crate::theme::INDIGO;
+const OUTLINE: &str = crate::theme::LILAC;
+const SPARKLE: &str = crate::theme::GOLD;
+/// The card itself: dark glass that lets the nebula show through.
+const CARD_FILL: &str = "#0b0920";
 /// The language bar's track, also drawn between segments so dark colours (C `#555555`) stay apart.
-const BAR_BG: &str = "#1f1f1f";
+const BAR_BG: &str = "#1c1840";
 /// Gap between language segments, in card units (about 1.6 px on screen).
 const BAR_GAP: f32 = 0.5;
-/// The reference's grid tints: #39d353 at ~10 / 25 / 45 / 70 / 100% over black.
-const GRID: [&str; 5] = ["#0f1f11", "#17421e", "#226f2f", "#2da040", "#39d353"];
+/// Contribution levels 0-4 as a deep-space ramp: indigo up through violet and cyan to aqua.
+const GRID: [&str; 5] = ["#1a1640", "#3a2a8f", "#6a4bff", "#43b8ff", "#5effc8"];
 const DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DASH: &str = "\u{2014}";
 const PILL_SIZE: f32 = 8.6;
@@ -99,8 +101,14 @@ fn label(x: f32, y: f32, text: &str, fill: &str) -> String {
     svg::text(x, y, &style(Family::Mono, 600, 100.0, LABEL_SIZE, Anchor::Start, fill, 0.3), text)
 }
 
+/// A small glass tile tinted `fill`: translucent body, depth, sheen and a lit rim.
 fn tile(x: f32, y: f32, w: f32, h: f32, fill: &str) -> String {
-    svg::rect(x, y, w, h, 10.0, fill)
+    let shape = |f: &str, extra: &str| format!("<rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" rx=\"10\" fill=\"{f}\"{extra}/>");
+    format!("<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"13\" fill=\"{fill}\" fill-opacity=\"0.14\"/>", x - 3.0, y - 3.0, w + 6.0, h + 6.0)
+        + &shape(fill, " fill-opacity=\"0.5\"")
+        + &shape("url(#glass-depth)", "")
+        + &shape("url(#glass-sheen)", "")
+        + &shape("none", " stroke=\"#ffffff\" stroke-opacity=\"0.5\" stroke-width=\"0.8\"")
 }
 
 fn pill_text(s: &Stats) -> String {
@@ -139,7 +147,7 @@ fn header(s: &Stats) -> String {
     let mut out = String::new();
     let (x, y, sz) = (11.0, 11.0, 72.0);
     out += &if s.avatar.is_empty() {
-        svg::rect(x, y, sz, sz, 9.0, "#2a2a2a")
+        svg::rect(x, y, sz, sz, 9.0, crate::theme::INDIGO)
     } else {
         format!(
             "<clipPath id=\"sum-av\"><rect x=\"{x}\" y=\"{y}\" width=\"{sz}\" height=\"{sz}\" rx=\"9\"/></clipPath>\
@@ -154,7 +162,7 @@ fn header(s: &Stats) -> String {
     let px = 94.3 + fonts::measure(&login, Family::Mono, 500, 100.0, size) + 8.0;
     let w = pill_w(s);
     out += &svg::rect(px, 54.3, w, 16.0, 8.0, CREAM);
-    let ps = style(Family::Mono, 600, 100.0, PILL_SIZE, Anchor::Middle, INK, 0.0);
+    let ps = style(Family::Mono, 600, 100.0, PILL_SIZE, Anchor::Middle, crate::theme::VOID, 0.0);
     out += &svg::text(px + w / 2.0, 65.3, &ps, &pill_text(s));
     out
 }
@@ -330,9 +338,9 @@ fn grid(s: &Stats) -> String {
 
 fn card(s: &Stats) -> String {
     let mut out = format!(
-        "<rect x=\"0.4\" y=\"0.4\" width=\"{}\" height=\"{}\" rx=\"14\" fill=\"{INK}\" stroke=\"{EDGE}\" stroke-width=\"0.8\"/>",
-        CARD_W - 0.8,
-        CARD_H - 0.8
+        "<rect x=\"0.4\" y=\"0.4\" width=\"{w}\" height=\"{h}\" rx=\"14\" fill=\"{CARD_FILL}\" fill-opacity=\"0.82\"/>         <rect x=\"0.4\" y=\"0.4\" width=\"{w}\" height=\"{h}\" rx=\"14\" fill=\"url(#glass-sheen)\" fill-opacity=\"0.35\"/>         <rect x=\"0.4\" y=\"0.4\" width=\"{w}\" height=\"{h}\" rx=\"14\" fill=\"none\" stroke=\"url(#aurora-bar)\" stroke-opacity=\"0.8\" stroke-width=\"0.9\"/>",
+        w = CARD_W - 0.8,
+        h = CARD_H - 0.8
     );
     out += &header(s);
     out += &commits_tile(s);
@@ -362,7 +370,7 @@ fn noise(i: u32, k: u32) -> f32 {
 /// up from rest towards their own fall speed while drifting, spinning and flipping.
 fn confetti(t: f32) -> String {
     const N: u32 = 80;
-    const COLOURS: [&str; 7] = [LIME, GREEN, PINK, BLUE, LAVENDER, ORANGE, "#ffffff"];
+    const COLOURS: [&str; 7] = [LIME, GREEN, PINK, BLUE, crate::theme::LILAC, crate::theme::GOLD, "#ffffff"];
     let mut out = String::new();
     for i in 0..N {
         let r = |k| noise(i, k);
@@ -471,10 +479,10 @@ mod tests {
     }
 
     #[test]
-    fn summary_mini_bars_peak_black() {
+    fn summary_mini_bars_peak_solid() {
         let doc = render(&load("sample"), 10.0);
         assert_eq!(doc.matches("class=\"bar\"").count(), 12);
-        assert_eq!(doc.matches("class=\"bar\" fill=\"#0b0b0b\" opacity=\"1\"").count(), 1);
+        assert_eq!(doc.matches(&format!("class=\"bar\" fill=\"{INK}\" opacity=\"1\"")).count(), 1);
         assert_eq!(doc.matches("class=\"sq\"").count(), 7);
         assert_eq!(doc.matches("class=\"seg\"").count(), 5);
     }
@@ -586,11 +594,11 @@ mod tests {
     }
 
     #[test]
-    fn summary_grid_uses_reference_tints() {
+    fn summary_grid_uses_level_ramp() {
         let doc = render(&load("empty"), 10.0);
-        assert!(doc.contains("fill=\"#0f1f11\"") && !doc.contains("#1a1a1a"));
+        assert!(doc.contains(&format!("fill=\"{}\"", GRID[0])));
         let doc = render(&load("sample"), 10.0);
-        for c in ["#0f1f11", "#17421e", "#226f2f", "#2da040", "#39d353"] {
+        for c in GRID {
             assert!(doc.contains(&format!("fill=\"{c}\"")), "{c}");
         }
     }

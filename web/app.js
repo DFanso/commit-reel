@@ -5,7 +5,14 @@
   const CFG = window.REEL_CONFIG;
   const API = CFG.apiBase.replace(/\/+$/, "");
   const POLL_MS = 2000;
-  const MAX_POLL_NET_ERRORS = 5;
+  // Phones drop requests when the tab is backgrounded or the network switches, so a
+  // poll keeps retrying (backing off to POLL_MAX_MS) and only gives up after this long
+  // without a single answer.
+  const POLL_MAX_MS = 8000;
+  const POLL_GIVE_UP_MS = 3 * 60 * 1000;
+  // A submit is retried this many times (after 1 s, then 2 s) when the request fails.
+  const SUBMIT_RETRIES = 2;
+  const JOB_KEY = "commit-reel-job";
 
   const $ = (id) => document.getElementById(id);
   const STEPS = ["idle", "queued", "rendering", "done"];
@@ -36,6 +43,25 @@
   let pollGen = 0;
   let posterShown = false;
   let videoShown = false;
+  let wakePoll = null; // runs the current poll's next tick right away
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // The running job survives a reload (per tab), so a refresh picks it back up.
+  function saveJob(job) {
+    try {
+      if (job) sessionStorage.setItem(JOB_KEY, JSON.stringify(job));
+      else sessionStorage.removeItem(JOB_KEY);
+    } catch (_) { /* storage blocked: no resume, nothing else breaks */ }
+  }
+
+  function loadJob() {
+    try {
+      const j = JSON.parse(sessionStorage.getItem(JOB_KEY) || "null");
+      if (j && typeof j.id === "string" && /^[0-9a-f]{32}$/.test(j.id) && typeof j.login === "string" && typeof j.music === "string") return j;
+    } catch (_) { /* ignore */ }
+    return null;
+  }
 
   // ---------- Rendering of states ----------
 
@@ -129,6 +155,8 @@
 
   function showError(message) {
     pollGen++; // stop any poll loop
+    wakePoll = null;
+    saveJob(null);
     setState("error");
     $("error-msg").textContent = message;
     $("error-hint").textContent = ERROR_HINTS[message] || "Something went wrong with this render.";
@@ -161,26 +189,65 @@
 
   function poll(id) {
     const gen = ++pollGen;
-    let netErrors = 0;
+    let failingSince = 0;
+    let delay = POLL_MS;
+    let timer = null;
+    let inFlight = false;
+    const schedule = (ms) => {
+      clearTimeout(timer);
+      timer = setTimeout(tick, ms);
+    };
     const tick = async () => {
-      if (gen !== pollGen) return;
+      if (gen !== pollGen || inFlight) return;
+      inFlight = true;
       let res;
       try {
         res = await fetch(API + "/api/jobs/" + encodeURIComponent(id), { cache: "no-store" });
       } catch (_) {
+        inFlight = false;
         if (gen !== pollGen) return;
-        if (++netErrors >= MAX_POLL_NET_ERRORS) return showError(NET_ERROR);
-        return void setTimeout(tick, POLL_MS);
+        const now = Date.now();
+        if (!failingSince) failingSince = now;
+        if (now - failingSince >= POLL_GIVE_UP_MS) return showError(NET_ERROR);
+        delay = Math.min(delay * 2, POLL_MAX_MS);
+        return schedule(delay);
       }
+      inFlight = false;
       if (gen !== pollGen) return;
-      netErrors = 0;
+      failingSince = 0;
+      delay = POLL_MS;
       if (!res.ok) return showError(await readError(res));
       let view;
       try { view = await res.json(); } catch (_) { return showError("render failed"); }
       if (gen !== pollGen) return;
-      if (applyJob(id, view)) setTimeout(tick, POLL_MS);
+      if (applyJob(id, view)) schedule(POLL_MS);
+      else { wakePoll = null; if (view.status === "done") saveJob(null); }
     };
-    setTimeout(tick, POLL_MS);
+    wakePoll = () => { if (gen === pollGen) schedule(0); };
+    schedule(POLL_MS);
+  }
+
+  // Coming back to the tab (or the network coming back) checks the job straight away
+  // instead of waiting out a backed-off timer.
+  function onWake() {
+    if (document.visibilityState === "visible" && wakePoll) wakePoll();
+  }
+
+  async function postJob(body) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await fetch(API + "/api/jobs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: body,
+        });
+      } catch (_) {
+        // The server returns an existing job before checking the Turnstile token, so
+        // resending the same body is safe even if the first attempt got through.
+        if (attempt >= SUBMIT_RETRIES) return null;
+        await sleep(1000 * (attempt + 1));
+      }
+    }
   }
 
   async function submit(e) {
@@ -200,28 +267,31 @@
     updateSubmit();
 
     const body = JSON.stringify({ login: login, music: music, turnstile_token: token });
-    let res = null;
-    let netFailed = false;
-    try {
-      res = await fetch(API + "/api/jobs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: body,
-      });
-    } catch (_) {
-      netFailed = true;
-    }
+    const res = await postJob(body);
     // A token is single use: always ask for a fresh one after a POST, success or not.
     resetTurnstile();
     sending = false;
     setFormMsg("");
 
-    if (netFailed) return showError(NET_ERROR);
+    if (!res) return showError(NET_ERROR);
     if (!res.ok) return showError(await readError(res));
     let view;
     try { view = await res.json(); } catch (_) { return showError("render failed"); }
     resetJobPanel(login, music);
-    if (applyJob(view.id, view)) poll(view.id);
+    if (applyJob(view.id, view)) {
+      saveJob({ id: view.id, login: login, music: music });
+      poll(view.id);
+    }
+  }
+
+  // Picks up a job this tab was waiting on before a reload.
+  function resumeJob() {
+    const job = loadJob();
+    if (!job) return;
+    resetJobPanel(job.login, job.music);
+    showQueued(1);
+    poll(job.id);
+    wakePoll();
   }
 
   // ---------- Turnstile (explicit render) ----------
@@ -271,7 +341,11 @@
     if (formMsg.classList.contains("is-error")) { setFormMsg(""); updateSubmit(); }
     loginInput.removeAttribute("aria-invalid");
   });
+  document.addEventListener("visibilitychange", onWake);
+  window.addEventListener("online", onWake);
+  window.addEventListener("pageshow", onWake);
   setState("idle");
   updateSubmit();
+  resumeJob();
   loadTurnstile();
 })();

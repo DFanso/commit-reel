@@ -1,6 +1,6 @@
 //! Summary slide: the Bento card, scaled to the frame width, rising in, then confetti.
 // beats (reference offsets from slide start 99.6 s; transition occupies our first 0.6 s):
-//   0.9 s  the whole card (every value already final) fades in over 0.15 s while rising
+//   0.87 s the whole card (every value already final) fades in over 0.15 s while rising
 //          200 px into place, exponential ease over 0.5 s
 //          (ref offsets 152 / 76 / 45 / 25 / 15 / 10 / 5 px at 0.92 / 0.96 / 1.0 / 1.04 /
 //          1.08 / 1.12 / 1.16 s; no stagger, no count-ups, no grid sweep)
@@ -9,7 +9,8 @@
 //          past the bottom by 2.6 s); the last pieces leave the bottom by ~3.6 s
 //   3.6 s  at rest until 10 s (the `--still` frame)
 //
-// The card is laid out in reference units (the 292 x 522 card of bento-summary.png) and
+// The card is laid out in reference units (the 292 x 522 card of bento-summary.png, footer
+// moved up so the card is 510 tall) and
 // drawn scaled by `K` so it is 960 px wide with 60 px margins, below the chrome.
 
 use base64::Engine;
@@ -24,11 +25,11 @@ use crate::svg::{self, Anchor};
 /// Card units -> output px (the reference card is 292 units wide, drawn 960 px wide).
 pub const K: f32 = 960.0 / 292.0;
 pub const CARD_W: f32 = 292.0;
-pub const CARD_H: f32 = 522.0;
+pub const CARD_H: f32 = 510.0;
 /// Left edge and resting top edge of the card in px: centred in the band below the chrome
-/// (the chrome label ends at y 138; the card is 1716 px tall).
+/// (the chrome label ends at y 138; the card is 1677 px tall).
 pub const CARD_X: f32 = 60.0;
-pub const CARD_Y: f32 = 176.0;
+pub const CARD_Y: f32 = 196.0;
 /// Widths (card units) available to fitted text.
 pub const TITLE_BOX: f32 = 186.0;
 /// Width shared by the `@login` and the contribs pill.
@@ -48,7 +49,7 @@ pub const TOP_LANG_SIZE: f32 = 12.5;
 pub const DISPLAY_WEIGHT: u16 = 900;
 pub const DISPLAY_STRETCH: f32 = 125.0;
 /// Card entrance (local s).
-pub const ENTER: f32 = 0.9;
+pub const ENTER: f32 = 0.87;
 const RISE: f32 = 200.0;
 const RISE_DUR: f32 = 0.5;
 const FADE_DUR: f32 = 0.15;
@@ -66,12 +67,22 @@ const EDGE: &str = "#2c2c2b";
 const OUTLINE: &str = "#c2c1bb";
 const SPARKLE: &str = "#e2e1f0";
 const SEGMENTS: [&str; 5] = [LIME, PINK, LAVENDER, ORANGE, BLUE];
-const GRID: [&str; 5] = ["#1a1a1a", "#0e4429", "#006d32", "#26a641", "#39d353"];
+/// The reference's grid tints: #39d353 at ~10 / 25 / 45 / 70 / 100% over black.
+const GRID: [&str; 5] = ["#0f1f11", "#17421e", "#226f2f", "#2da040", "#39d353"];
 const DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DASH: &str = "\u{2014}";
 const PILL_SIZE: f32 = 8.6;
 const LABEL_SIZE: f32 = 8.6;
-const LEGEND_SIZE: f32 = 8.1;
+pub const LEGEND_SIZE: f32 = 8.1;
+pub const LEGEND_MIN: f32 = 6.0;
+pub const LEGEND_Y: f32 = 357.7;
+pub const LEGEND_PITCH: f32 = 14.7;
+pub const LEGEND_X: f32 = 12.7;
+pub const LEGEND_RIGHT: f32 = 279.3;
+pub const POWER_TOP: f32 = 387.1;
+/// Footer baseline: ~11 units closer to the grid than the reference's branding line, so the
+/// card leaves a ~47 px bottom margin.
+pub const FOOTER_Y: f32 = 496.0;
 
 fn display(size: f32, anchor: Anchor, fill: &str) -> svg::TextStyle {
     style(Family::Display, DISPLAY_WEIGHT, DISPLAY_STRETCH, size, anchor, fill, 0.0)
@@ -224,27 +235,64 @@ fn languages(s: &Stats) -> String {
         "<clipPath id=\"sum-bar\"><rect x=\"{bx}\" y=\"{by}\" width=\"{bw}\" height=\"{bh}\" rx=\"4\"/></clipPath><g clip-path=\"url(#sum-bar)\">{segs}</g>"
     );
 
-    // legend: dot + "{name} {pct}%", wrapping at the bar's right edge
-    let ls = style(Family::Mono, 500, 100.0, LEGEND_SIZE, Anchor::Start, CREAM, 0.0);
-    let (mut x, mut y) = (bx, 357.7);
-    for (i, l) in langs.iter().enumerate() {
-        let txt = format!("{} {}%", l.name, crate::slides::languages::whole_pct(l.pct));
-        let tw = fonts::measure(&txt, Family::Mono, 500, 100.0, LEGEND_SIZE);
-        let iw = 10.0 + tw;
-        if x > bx && x + iw > bx + bw {
-            x = bx;
-            y += 14.7;
-        }
-        out += &svg::rect(x, y - 7.2, 6.7, 6.7, 1.6, SEGMENTS[i]);
-        out += &svg::text(x + 10.0, y, &ls, &txt);
-        x += iw + 8.5;
+    // legend: dot + "{name} {pct}%", wrapping at the bar's right edge, two rows at most
+    let (size, items) = legend_layout(langs);
+    let ls = style(Family::Mono, 500, 100.0, size, Anchor::Start, CREAM, 0.0);
+    let dot = 6.7 * size / LEGEND_SIZE;
+    for (i, (x, y, txt)) in items.iter().enumerate() {
+        out += &svg::rect(*x, y - 0.5 - dot, dot, dot, 1.6, SEGMENTS[i]);
+        out += &svg::text(x + 10.0, *y, &ls, txt);
     }
     out
 }
 
+/// Lays out the legend items at `size`, wrapping at `LEGEND_RIGHT`: `(x, baseline, text)`
+/// per item, plus whether every item fitted within two rows.
+fn legend_at(langs: &[crate::stats::Lang], size: f32) -> (Vec<(f32, f32, String)>, bool) {
+    let mut items = Vec::new();
+    let (mut x, mut y) = (LEGEND_X, LEGEND_Y);
+    for l in &langs[..langs.len().min(5)] {
+        let pct = crate::slides::languages::whole_pct(l.pct);
+        let mut txt = format!("{} {pct}%", l.name);
+        let w = |t: &str| 10.0 + fonts::measure(t, Family::Mono, 500, 100.0, size);
+        if x > LEGEND_X && x + w(&txt) > LEGEND_RIGHT {
+            x = LEGEND_X;
+            y += LEGEND_PITCH;
+        }
+        if y > LEGEND_Y + LEGEND_PITCH + 0.01 {
+            return (items, false);
+        }
+        // a single item wider than the row is cut short
+        let mut chars: Vec<char> = l.name.chars().collect();
+        while x + w(&txt) > LEGEND_RIGHT && !chars.is_empty() {
+            chars.pop();
+            txt = format!("{}\u{2026} {pct}%", chars.iter().collect::<String>());
+        }
+        let iw = w(&txt);
+        items.push((x, y, txt));
+        x += iw + 8.5;
+    }
+    (items, true)
+}
+
+/// The legend's font size and items: the largest size from `LEGEND_SIZE` down to
+/// `LEGEND_MIN` at which every item fits in two rows; at `LEGEND_MIN`, items that would
+/// start a third row are dropped (their segments stay in the bar).
+pub fn legend_layout(langs: &[crate::stats::Lang]) -> (f32, Vec<(f32, f32, String)>) {
+    let mut size = LEGEND_SIZE;
+    while size > LEGEND_MIN {
+        let (items, all) = legend_at(langs, size);
+        if all {
+            return (size, items);
+        }
+        size = (size - 0.1).max(LEGEND_MIN);
+    }
+    (LEGEND_MIN, legend_at(langs, LEGEND_MIN).0)
+}
+
 fn power(s: &Stats) -> String {
     let mut out = format!(
-        "<rect x=\"11.5\" y=\"387.1\" width=\"269.8\" height=\"29.9\" rx=\"14.95\" fill=\"none\" stroke=\"{OUTLINE}\" stroke-width=\"0.8\"/>"
+        "<rect x=\"11.5\" y=\"{POWER_TOP}\" width=\"269.8\" height=\"29.9\" rx=\"14.95\" fill=\"none\" stroke=\"{OUTLINE}\" stroke-width=\"0.8\"/>"
     );
     out += &label(22.0, 404.3, "POWER LEVEL", CREAM);
     out += &big(270.0, 405.7, &s.power, 14.0, TIER_BOX, Anchor::End, CREAM);
@@ -283,7 +331,7 @@ fn card(s: &Stats) -> String {
     out += &grid(s);
     let foot = format!("@{} \u{b7} {}", s.login, s.year);
     let size = fonts::fit(&foot, Family::Mono, 500, 100.0, 10.5, FOOTER_BOX);
-    out += &svg::text(11.0, 506.7, &style(Family::Mono, 500, 100.0, size, Anchor::Start, CREAM, 0.0), &foot);
+    out += &svg::text(11.0, FOOTER_Y, &style(Family::Mono, 500, 100.0, size, Anchor::Start, CREAM, 0.0), &foot);
     out
 }
 
@@ -312,7 +360,7 @@ fn confetti(t: f32) -> String {
         }
         let vt = 1300.0 + r(1) * 1700.0;
         let fall = vt * (tau - (1.0 - (-5.0 * tau).exp()) / 5.0);
-        let wob = tau * (3.0 + r(2) * 4.0) + r(3) * 6.28;
+        let wob = tau * (3.0 + r(2) * 4.0) + r(3) * std::f32::consts::TAU;
         let x = r(4) * 1080.0 + (r(5) - 0.5) * 300.0 * tau + 24.0 * wob.sin();
         let y = -40.0 - r(6) * 80.0 + fall;
         if !(-40.0..=1960.0).contains(&y) || !(-40.0..=1120.0).contains(&x) {
@@ -321,7 +369,7 @@ fn confetti(t: f32) -> String {
         let w = 26.0 + r(7) * 14.0;
         let h = w * (0.6 + r(8) * 0.4);
         let rot = r(9) * 360.0 + (r(10) - 0.5) * 720.0 * tau;
-        let c = (tau * (5.0 + r(11) * 6.0) + r(12) * 6.28).cos();
+        let c = (tau * (5.0 + r(11) * 6.0) + r(12) * std::f32::consts::TAU).cos();
         let flip = c.signum() * c.abs().max(0.3);
         let col = COLOURS[(r(13) * 7.0) as usize % 7];
         out += &format!(
@@ -454,5 +502,59 @@ mod tests {
         use crate::slides::languages as l;
         let size = fonts::fit(top, Family::Display, l::NAME_WEIGHT, l::NAME_STRETCH, l::CARD_NAME_SIZE, l::CARD_NAME_BOX);
         assert!(fonts::measure(top, Family::Display, l::NAME_WEIGHT, l::NAME_STRETCH, size) <= l::CARD_NAME_BOX + 0.5);
+    }
+
+    fn long_names() -> Stats {
+        let mut s = load("sample");
+        s.languages = [("Common Workflow Language", 40.0), ("Jupyter Notebook", 20.0), ("Visual Basic .NET", 20.0), ("Dockerfile", 10.0), ("Vim Script", 10.0)]
+            .iter()
+            .map(|(n, p)| crate::stats::Lang { name: n.to_string(), pct: *p })
+            .collect();
+        s
+    }
+
+    #[test]
+    fn summary_legend_stays_in_two_rows() {
+        for s in [long_names(), load("sample"), load("extreme"), load("empty")] {
+            let (size, items) = legend_layout(&s.languages);
+            assert!((LEGEND_MIN..=LEGEND_SIZE).contains(&size));
+            let rows: Vec<f32> = items.iter().map(|it| it.1).collect();
+            assert!(rows.iter().all(|y| *y <= LEGEND_Y + LEGEND_PITCH + 0.01), "{rows:?}");
+            for (x, _, txt) in &items {
+                let w = 10.0 + fonts::measure(txt, Family::Mono, 500, 100.0, size);
+                assert!(x + w <= LEGEND_RIGHT + 0.01, "{txt} overflows");
+            }
+            // the second row's descenders stay clear of the power pill
+            const { assert!(LEGEND_Y + LEGEND_PITCH + 3.0 < POWER_TOP) };
+        }
+        let s = long_names();
+        let (size, items) = legend_layout(&s.languages);
+        assert_eq!(items.len(), 5, "all five fit by shrinking");
+        assert!(size < LEGEND_SIZE);
+        let doc = render(&s, 10.0);
+        assert!(doc.contains(">Vim Script 10%<"));
+        parse(&doc);
+        // the sample keeps the reference look: full size, two rows (Swift wraps)
+        let (size, items) = legend_layout(&load("sample").languages);
+        assert_eq!(size, LEGEND_SIZE);
+        assert_eq!(items.iter().filter(|it| it.1 > LEGEND_Y).count(), 1);
+    }
+
+    #[test]
+    fn summary_grid_uses_reference_tints() {
+        let doc = render(&load("empty"), 10.0);
+        assert!(doc.contains("fill=\"#0f1f11\"") && !doc.contains("#1a1a1a"));
+        let doc = render(&load("sample"), 10.0);
+        for c in ["#0f1f11", "#17421e", "#226f2f", "#2da040", "#39d353"] {
+            assert!(doc.contains(&format!("fill=\"{c}\"")), "{c}");
+        }
+    }
+
+    #[test]
+    fn summary_card_leaves_bottom_margin() {
+        let bottom = CARD_Y + CARD_H * K;
+        assert!(bottom <= 1920.0 - 40.0, "bottom at {bottom}");
+        const { assert!(CARD_Y >= 150.0, "clear of the chrome") };
+        const { assert!(FOOTER_Y + 10.0 < CARD_H) };
     }
 }

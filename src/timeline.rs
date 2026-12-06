@@ -29,12 +29,18 @@ impl Slide {
         Slide::Summary,
     ];
 
+    /// Seconds on screen. Taken from the reference recording's slide starts (year 3.2,
+    /// intro 7.7, streak 13.6, commits 26.2, month 38.8, day 51.3, stars 63.9, languages
+    /// 76.4, ad 88.9 (dropped), summary 99.6), so each slide's beats, which are measured
+    /// from those starts, land where the recording has them. The summary holds 10.4 s,
+    /// keeping the reel at 96.1 s.
     pub fn duration(self) -> f32 {
         match self {
             Slide::Year => 4.5,
-            Slide::Intro => 6.0,
-            Slide::Summary => 10.0,
-            _ => 12.6,
+            Slide::Intro => 5.9,
+            Slide::Streak | Slide::Commits | Slide::Day => 12.6,
+            Slide::Month | Slide::Stars | Slide::Languages => 12.5,
+            Slide::Summary => 10.4,
         }
     }
 }
@@ -104,9 +110,22 @@ mod tests {
     fn slide_boundaries() {
         assert_eq!(at(0.0).slide, Slide::Year);
         assert_eq!(at(4.5).slide, Slide::Intro);
-        assert_eq!(at(10.49).slide, Slide::Intro);
-        assert_eq!(at(10.5).slide, Slide::Streak);
+        assert_eq!(at(10.39).slide, Slide::Intro);
+        assert_eq!(at(10.4).slide, Slide::Streak);
         assert_eq!(at(total() - 0.01).slide, Slide::Summary);
+    }
+
+    /// Slide starts follow the reference recording's (minus its 3.2 s loading screen, and
+    /// minus the 10.7 s ad slide for the summary), so every beat lines up with it.
+    #[test]
+    fn starts_match_reference() {
+        let reference: [f32; 9] = [3.2, 7.7, 13.6, 26.2, 38.8, 51.3, 63.9, 76.4, 99.6];
+        let mut start = 0.0_f32;
+        for (s, r) in Slide::ALL.iter().zip(reference) {
+            let r = if *s == Slide::Summary { r - 3.2 - (99.6 - 88.9) } else { r - 3.2 };
+            assert!((start - r).abs() < 1e-3, "{s:?} starts at {start}, reference {r}");
+            start += s.duration();
+        }
     }
 
     #[test]
@@ -118,7 +137,7 @@ mod tests {
         assert_eq!(at(4.4).transition, None);
         assert_eq!(at(4.5 + 0.7).transition, None);
         assert_eq!(at(total() - 0.1).transition, None);
-        assert_eq!(at(total() - 10.0 + 0.1).transition.unwrap().0, Slide::Languages);
+        assert_eq!(at(total() - Slide::Summary.duration() + 0.1).transition.unwrap().0, Slide::Languages);
     }
 
     #[test]
@@ -130,7 +149,7 @@ mod tests {
 
     #[test]
     fn progress_and_index() {
-        let st = at(10.5 + 12.6 / 2.0);
+        let st = at(10.4 + 12.6 / 2.0);
         assert_eq!(st.slide, Slide::Streak);
         assert_eq!(st.index, 2);
         assert!((st.progress - 0.5).abs() < 1e-3, "progress = {}", st.progress);

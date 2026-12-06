@@ -165,7 +165,7 @@ mod tests {
     fn chrome_keeps_previous_fg_until_covered() {
         let s = Stats::load("fixtures/sample.json").unwrap();
         // Intro (dark chrome) -> Streak (white chrome), early in the transition.
-        let t0 = 10.5;
+        let t0 = 10.4;
         let early = frame(&s, t0 + 0.2);
         // The intro slide itself legitimately draws white (avatar border); compare counts.
         let body_white = slides::render(Slide::Intro, &s, Slide::Intro.duration())

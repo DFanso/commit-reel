@@ -6,7 +6,7 @@
 //   2.0 s  "You pushed a lot of / code this year." (ref ~2.0 s)
 //   2.7 s  "Let's rewind it." + blue tile slides in (ref ~2.7 s)
 //   0.8 s  handle and edition fade in with the avatar
-//   3.5 s  at rest until 6.0 s
+//   3.5 s  at rest until 5.9 s
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;

@@ -7,7 +7,7 @@
 //   1.54 s confetti drops from above the top edge, starts staggered over 0.45 s, each piece
 //          speeding up to its own fall speed (front at ~250 px by 1.8 s, ~1050 px by 2.1 s,
 //          past the bottom by 2.6 s); the last pieces leave the bottom by ~3.6 s
-//   3.6 s  at rest until 10 s (the `--still` frame)
+//   3.6 s  at rest until 10.4 s (the `--still` frame)
 //
 // The card is laid out in reference units (the 292 x 522 card of bento-summary.png, footer
 // moved up so the card is 510 tall) and

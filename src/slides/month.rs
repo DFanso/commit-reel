@@ -12,7 +12,7 @@
 //   8.0 s  "{Month}" rises in (huge display)
 //   8.2 s  "{total} commits in {days} days." fades in
 //   8.55 s "Every coder has a / moment. Yours was" rises in above the month
-//   9.0 s  at rest until 12.6 s
+//   9.0 s  at rest until 12.5 s
 
 use crate::anim::{count, ease_out_back, ease_out_cubic, lerp, prog};
 use crate::fonts::{self, Family};

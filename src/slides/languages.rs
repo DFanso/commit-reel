@@ -12,7 +12,7 @@
 //          right-aligned "{pct}%" counting up over 1.0 s, divider under every row but the last
 //   7.5 s  "These five / spoke back." (huge display; count in words) fades/rises in at the top;
 //          with no languages "No public / code yet." and no card or rows
-//   8.6 s  at rest until 12.6 s
+//   8.6 s  at rest until 12.5 s
 
 use crate::anim::{count_frac, ease_out_back, ease_out_cubic, ease_out_expo, prog};
 use crate::fonts::{self, Family};

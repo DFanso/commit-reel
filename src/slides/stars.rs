@@ -11,7 +11,7 @@
 //   6.85 s small burst sparkles (white, pink, lavender, lime) pop around the number and fade by ~8.3
 //   6.95 s "You didn't / reach. You / collected." (huge display, cream) fades/rises in below
 //   7.4 s  "They say reach / for the stars." rises in at the top
-//   8.3 s  at rest until 12.6 s
+//   8.3 s  at rest until 12.5 s
 
 use crate::anim::{count_frac, ease_out_back, ease_out_cubic, ease_out_expo, prog};
 use crate::fonts::{self, Family};

@@ -64,7 +64,12 @@ pub fn render(s: &Stats, t: f32) -> String {
     let days = s.streak.days;
     let p = ease_out_cubic(prog(t, 7.4, 0.5));
     if p > 0.0 {
-        out += &rise(p, 24.0, svg::text(84.0, 484.0, &body, "Consistency is key. You") + &svg::text(84.0, 568.0, &body, "didn't miss a day for"));
+        let (l1, l2) = if days == 0 {
+            ("No streak yet.", "Every day is a fresh start.")
+        } else {
+            ("Consistency is key. You", "didn't miss a day for")
+        };
+        out += &rise(p, 24.0, svg::text(84.0, 484.0, &body, l1) + &svg::text(84.0, 568.0, &body, l2));
     }
     let fin = count(days, 1.0);
     let size = fonts::fit(&fin, Family::Display, 900, 125.0, 580.0, NUMBER_BOX);
@@ -158,6 +163,8 @@ mod tests {
         let doc = render(&s, 12.6);
         assert!(doc.contains(">\u{2014}<"));
         assert_eq!(doc.matches("rx=\"16\"").count(), 0);
+        assert!(!doc.contains("didn&apos;t miss a day"), "zero streak must not claim 0 days");
+        assert!(doc.contains("No streak yet.") && doc.contains("Every day is a fresh start."));
         parse(&doc);
     }
 

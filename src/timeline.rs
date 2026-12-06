@@ -16,6 +16,10 @@ pub enum Slide {
 
 pub const TRANSITION: f32 = 0.6;
 
+/// Playback speed of the video relative to the slide timeline. The slides are timed
+/// against the reference recording; the encoded reel plays them this much faster.
+pub const SPEED: f32 = 1.3;
+
 impl Slide {
     pub const ALL: [Slide; 9] = [
         Slide::Year,
@@ -63,6 +67,16 @@ pub fn total() -> f32 {
     Slide::ALL.iter().map(|s| s.duration()).sum()
 }
 
+/// Length of the encoded video in seconds: the timeline played at `SPEED`.
+pub fn video_secs() -> f32 {
+    total() / SPEED
+}
+
+/// Timeline time shown at `secs` into the encoded video.
+pub fn at_video(secs: f32) -> f32 {
+    secs * SPEED
+}
+
 pub fn at(t: f32) -> SlideTime {
     let total = total();
     // Keep t strictly inside [0, total) so the last instant of Summary is returned.
@@ -104,6 +118,13 @@ mod tests {
     #[test]
     fn total_duration() {
         assert!((total() - 96.1).abs() < 1e-3, "total = {}", total());
+    }
+
+    #[test]
+    fn video_is_sped_up() {
+        assert!((video_secs() - 96.1 / 1.3).abs() < 1e-3, "video = {}", video_secs());
+        assert!(video_secs() < 75.0);
+        assert!((at_video(video_secs()) - total()).abs() < 1e-3);
     }
 
     #[test]

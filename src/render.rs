@@ -113,7 +113,7 @@ fn video_to(
     on_progress: &mut dyn FnMut(usize, usize),
 ) -> Result<Timings> {
     anyhow::ensure!(fps > 0, "--fps must be at least 1");
-    let total = timeline::total();
+    let total = timeline::video_secs();
     let frames = (total * fps as f32).ceil() as usize;
 
     let mut cmd = ffmpeg_cmd("ffmpeg")?;
@@ -153,7 +153,7 @@ fn video_to(
         let t0 = Instant::now();
         let pixmaps: Result<Vec<_>> = (start..end)
             .into_par_iter()
-            .map(|i| rasterize(&crate::scene::frame(s, i as f32 / fps as f32)))
+            .map(|i| rasterize(&crate::scene::frame(s, timeline::at_video(i as f32 / fps as f32))))
             .collect();
         timings.render += t0.elapsed();
         let pixmaps = match pixmaps {

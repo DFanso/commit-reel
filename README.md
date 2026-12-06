@@ -1,6 +1,6 @@
 # commit-reel
 
-Turn a GitHub user's year of activity into a vertical video: a 96-second,
+Turn a GitHub user's year of activity into a vertical video: a 74-second,
 1080×1920 MP4 with music, ready for Reels, TikTok, Shorts or X.
 
 It's a "year in code" story in nine slides: the year, a hello with your avatar,

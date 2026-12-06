@@ -68,3 +68,34 @@ fn video_from_fixture() {
     assert_eq!(get("height") as u32, 1920);
     assert!((get("duration") - 96.1).abs() < 0.5, "{s}");
 }
+
+/// Run the binary in an empty cwd with no token and nothing on PATH (no `gh`, no ffmpeg),
+/// so any attempt to reach GitHub fails with a token error instead of touching the network.
+fn run_offline(args: &[&str]) -> (bool, String) {
+    let cwd = tempfile::tempdir().unwrap();
+    let path = tempfile::tempdir().unwrap();
+    let o = bin()
+        .args(args)
+        .current_dir(cwd.path())
+        .env("PATH", path.path())
+        .env_remove("GITHUB_TOKEN")
+        .output()
+        .unwrap();
+    (o.status.success(), String::from_utf8_lossy(&o.stderr).into_owned())
+}
+
+#[test]
+fn missing_music_fails_before_fetch() {
+    let (ok, err) = run_offline(&["--user", "x", "--music", "lofi"]);
+    assert!(!ok);
+    assert!(err.contains("music preset 'lofi' not found") && err.contains("--music <path>"), "{err}");
+    assert!(!err.to_lowercase().contains("token"), "{err}");
+}
+
+#[test]
+fn missing_ffmpeg_fails_before_fetch() {
+    let (ok, err) = run_offline(&["--user", "x", "--music", "off"]);
+    assert!(!ok);
+    assert!(err.contains("ffmpeg not found on PATH"), "{err}");
+    assert!(!err.to_lowercase().contains("token"), "{err}");
+}

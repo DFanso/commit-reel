@@ -62,6 +62,22 @@ fn secs(d: Duration) -> String {
 
 fn run() -> Result<()> {
     let cli = Cli::parse();
+    // A video needs music and ffmpeg: check both before any network call, so a missing
+    // preset or ffmpeg fails fast. `--still` and `--frame-at` need neither.
+    let video = cli.still.is_none() && cli.frame_at.is_none();
+    let music = if video {
+        let exe_dir = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+            .unwrap_or_default();
+        let cwd = std::env::current_dir().context("current dir")?;
+        let music = music::resolve(&cli.music, &exe_dir, &cwd)?;
+        render::check_ffmpeg()?;
+        music
+    } else {
+        None
+    };
+
     let mut fetch_time = Duration::ZERO;
     let stats = match &cli.data {
         Some(p) => Stats::load(p)?,
@@ -99,12 +115,6 @@ fn run() -> Result<()> {
         return Ok(());
     }
 
-    let exe_dir = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
-        .unwrap_or_default();
-    let cwd = std::env::current_dir().context("current dir")?;
-    let music = music::resolve(&cli.music, &exe_dir, &cwd)?;
     let out = cli
         .output
         .clone()

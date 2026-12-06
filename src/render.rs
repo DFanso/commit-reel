@@ -42,6 +42,11 @@ fn ffmpeg_cmd(bin: &str) -> Result<Command> {
     }
 }
 
+/// Fail with "ffmpeg not found on PATH" unless ffmpeg can be run.
+pub fn check_ffmpeg() -> Result<()> {
+    ffmpeg_cmd("ffmpeg").map(|_| ())
+}
+
 pub fn frame_png(s: &Stats, t: f32, out: &Path) -> Result<()> {
     let pm = rasterize(&crate::scene::frame(s, t))?;
     pm.save_png(out).with_context(|| format!("writing {}", out.display()))
@@ -54,18 +59,28 @@ pub fn still(s: &Stats, out: &Path) -> Result<()> {
 
 pub fn video(s: &Stats, fps: u32, music: Option<&Path>, out: &Path) -> Result<Timings> {
     let part = PathBuf::from(format!("{}.part", out.display()));
-    let res = video_to(s, fps, music, &part);
-    match res {
-        Ok(t) => {
-            std::fs::rename(&part, out)
-                .with_context(|| format!("renaming to {}", out.display()))?;
-            Ok(t)
-        }
+    match video_to(s, fps, music, &part) {
+        Ok(t) => finish(&part, out).map(|_| t),
         Err(e) => {
             let _ = std::fs::remove_file(&part);
             Err(e)
         }
     }
+}
+
+/// Move the finished `.part` file to `out`; if that fails, remove the `.part` file too.
+fn finish(part: &Path, out: &Path) -> Result<()> {
+    std::fs::rename(part, out).or_else(|e| {
+        let _ = std::fs::remove_file(part);
+        Err(anyhow!(e).context(format!("renaming {} to {}", part.display(), out.display())))
+    })
+}
+
+/// The error for a failed encode: exit status, the frame-write error if any, then the
+/// tail of ffmpeg's log.
+fn failure_message(status: impl std::fmt::Display, write_err: Option<&std::io::Error>, tail: &str) -> String {
+    let write = write_err.map(|e| format!("; writing frames: {e}")).unwrap_or_default();
+    format!("ffmpeg failed ({status}){write}:\n{tail}")
 }
 
 fn video_to(s: &Stats, fps: u32, music: Option<&Path>, part: &Path) -> Result<Timings> {
@@ -137,7 +152,7 @@ fn video_to(s: &Stats, fps: u32, music: Option<&Path>, part: &Path) -> Result<Ti
     if !status.success() || write_err.is_some() {
         let tail: Vec<&str> = log.lines().rev().take(15).collect();
         let tail = tail.into_iter().rev().collect::<Vec<_>>().join("\n");
-        bail!("ffmpeg failed ({status}):\n{tail}");
+        bail!(failure_message(status, write_err.as_ref(), &tail));
     }
     Ok(timings)
 }
@@ -157,6 +172,41 @@ mod tests {
     fn ffmpeg_missing_message() {
         let e = ffmpeg_cmd("definitely-not-ffmpeg").unwrap_err().to_string();
         assert!(e.contains("ffmpeg not found on PATH"), "{e}");
+    }
+
+    #[test]
+    fn failed_rename_removes_part() {
+        let d = tempfile::tempdir().unwrap();
+        let part = d.path().join("out.mp4.part");
+        std::fs::write(&part, b"x").unwrap();
+        // the destination is a non-empty directory, so the rename fails
+        let out = d.path().join("out.mp4");
+        std::fs::create_dir(&out).unwrap();
+        std::fs::write(out.join("keep"), b"x").unwrap();
+        let e = finish(&part, &out).unwrap_err().to_string();
+        assert!(e.contains("renaming"), "{e}");
+        assert!(!part.exists(), ".part left behind");
+    }
+
+    #[test]
+    fn rename_moves_part() {
+        let d = tempfile::tempdir().unwrap();
+        let part = d.path().join("out.mp4.part");
+        std::fs::write(&part, b"x").unwrap();
+        let out = d.path().join("out.mp4");
+        finish(&part, &out).unwrap();
+        assert!(out.is_file() && !part.exists());
+    }
+
+    #[test]
+    fn failure_message_includes_write_error() {
+        let e = std::io::Error::new(std::io::ErrorKind::BrokenPipe, "Broken pipe");
+        let m = failure_message("exit status: 1", Some(&e), "a\nb");
+        assert!(m.contains("ffmpeg failed (exit status: 1)"), "{m}");
+        assert!(m.contains("writing frames: Broken pipe"), "{m}");
+        assert!(m.ends_with("a\nb"), "{m}");
+        let m = failure_message("exit status: 1", None, "log");
+        assert!(!m.contains("writing frames"), "{m}");
     }
 
     #[test]

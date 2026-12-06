@@ -236,6 +236,7 @@
     widgetId = window.turnstile.render("#turnstile", {
       sitekey: CFG.turnstileSiteKey,
       theme: "dark",
+      size: "flexible", // fills the form width (min 300 px) instead of a fixed 300 px box
       callback: function (t) { token = t; updateSubmit(); },
       "expired-callback": function () { token = null; updateSubmit(); },
       "error-callback": function () {

@@ -10,9 +10,9 @@
 //   7.4 s  "Consistency is key. You / didn't miss a day for" fades in above the number
 //   8.5 s  at rest until 12.6 s
 
-use crate::anim::{count, ease_out_back, ease_out_cubic, lerp, prog};
+use crate::anim::{count, ease_out_back, ease_out_cubic, prog};
 use crate::fonts::{self, Family};
-use crate::slides::{fade_window, shadow_tile, style};
+use crate::slides::{fade_window, rise, shadow_tile, style};
 use crate::stats::Stats;
 use crate::svg::{self, Anchor};
 use crate::timeline::Slide;
@@ -21,10 +21,6 @@ use crate::timeline::Slide;
 pub const NUMBER_BOX: f32 = 900.0;
 
 const LIME: &str = "#d4ff3a";
-
-fn rise(p: f32, dy: f32, body: String) -> String {
-    svg::group(&format!("translate(0 {})", lerp(dy, 0.0, p)), p, &body)
-}
 
 fn date_range(s: &Stats) -> String {
     match (s.streak.days, s.streak.start, s.streak.end) {

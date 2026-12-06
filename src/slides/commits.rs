@@ -10,9 +10,9 @@
 //   7.5 s  "Typing, clicking, / shipping. That's {avg} / commits a day." rises
 //   9.0 s  at rest until 12.6 s
 
-use crate::anim::{count, ease_out_cubic, lerp, prog};
+use crate::anim::{count, ease_out_cubic, prog};
 use crate::fonts::{self, Family};
-use crate::slides::{fade_window, shadow_tile, style};
+use crate::slides::{fade_window, rise, shadow_tile, style};
 use crate::stats::Stats;
 use crate::svg::{self, Anchor};
 use crate::timeline::Slide;
@@ -23,10 +23,6 @@ pub const NUMBER_BOX: f32 = 900.0;
 pub const SCROLL_SPEED: f32 = 70.0;
 
 const INK: &str = "#0b0b0b";
-
-fn rise(p: f32, dy: f32, body: String) -> String {
-    svg::group(&format!("translate(0 {})", lerp(dy, 0.0, p)), p, &body)
-}
 
 /// Three rows of stroke-only text, seamless at any `t` (offset wraps by one unit width).
 fn pattern(t: f32) -> String {

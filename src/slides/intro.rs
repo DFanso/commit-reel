@@ -27,7 +27,7 @@ fn style(fam: Family, weight: u16, stretch: f32, size: f32, anchor: Anchor, fill
 
 fn rise(t: f32, start: f32, body: String) -> String {
     let p = ease_out_cubic(prog(t, start, 0.5));
-    svg::group(&format!("translate(0 {})", lerp(40.0, 0.0, p)), p, &body)
+    crate::slides::rise(p, 40.0, body)
 }
 
 fn avatar(s: &Stats) -> String {

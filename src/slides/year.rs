@@ -72,7 +72,7 @@ pub fn render(s: &Stats, t: f32) -> String {
     let p = ease_out_cubic(prog(t, 1.0, 0.5));
     let tag = display(64.0, Anchor::Start, 105.0, 800);
     let lines = svg::text(76.0, 1739.0, &tag, "Your year in") + &svg::text(76.0, 1814.0, &tag, "code is ready.");
-    out += &svg::group(&format!("translate(0 {})", lerp(30.0, 0.0, p)), p, &lines);
+    out += &crate::slides::rise(p, 30.0, lines);
     out
 }
 

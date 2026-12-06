@@ -14,8 +14,10 @@ pub fn corner_tile(slide: Slide) -> (f32, f32, f32, f32, f32, &'static str) {
         Slide::Intro => (660.0, 1380.0, 480.0, 600.0, -6.0, "#2f3bff"),
         Slide::Streak => (744.0, 1560.0, 276.0, 270.0, -6.0, "#ff4fb0"),
         Slide::Commits => (-120.0, 1480.0, 540.0, 500.0, -8.0, "#ff6a1f"),
-        Slide::Month => (543.0, 1146.0, 72.0, 72.0, -15.0, "#c9b8ff"),
-        Slide::Day => (765.0, 1575.0, 255.0, 255.0, -8.0, "#0b0b0b"),
+        // The lavender cube resting on the peak column; fixed at July (the reference user's
+        // peak) so the transition has a data-independent origin.
+        Slide::Month => (546.0, 1144.0, 68.0, 68.0, -5.0, "#c9b8ff"),
+        Slide::Day => (781.0, 1591.0, 222.0, 222.0, -8.0, "#0b0b0b"),
         Slide::Stars => (720.0, 1470.0, 420.0, 520.0, -8.0, "#f3f1ec"),
         // Languages' tile is white in the recording (the summary page is black behind it).
         Slide::Languages => (-120.0, 1680.0, 360.0, 300.0, -8.0, "#ffffff"),

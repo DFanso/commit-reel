@@ -48,20 +48,24 @@ impl Config {
             Some(v) => v.trim().parse().context("DATA_CAP_GB")?,
             None => 20,
         };
+        let data_cap_bytes = cap_gb
+            .checked_mul(1_000_000_000)
+            .context("DATA_CAP_GB too large")?;
         Ok(Config {
             bind: bind.parse().context("BIND")?,
             data_dir: var("DATA_DIR").unwrap_or_else(|| "/data".into()).into(),
             render_cmd,
             github_token: required("GITHUB_TOKEN")?,
             turnstile_secret: required("TURNSTILE_SECRET")?,
-            turnstile_verify_url: "https://challenges.cloudflare.com/turnstile/v0/siteverify".into(),
-            turnstile_hostname: "dfanso.github.io".into(),
+            turnstile_verify_url: var("TURNSTILE_VERIFY_URL")
+                .unwrap_or_else(|| "https://challenges.cloudflare.com/turnstile/v0/siteverify".into()),
+            turnstile_hostname: var("TURNSTILE_HOSTNAME").unwrap_or_else(|| "dfanso.github.io".into()),
             allowed_origins,
             render_timeout: Duration::from_secs(timeout),
             max_queue: 20,
             renders_per_hour: 3,
             ttl: Duration::from_secs(24 * 3600),
-            data_cap_bytes: cap_gb * 1_000_000_000,
+            data_cap_bytes,
         })
     }
 }

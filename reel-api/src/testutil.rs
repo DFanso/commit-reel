@@ -2,7 +2,12 @@
 //! (enabled for integration tests via a self dev-dependency).
 use std::{sync::Arc, time::Duration};
 
-use crate::{AppState, config::Config};
+use crate::{
+    AppState,
+    config::Config,
+    limit::RateLimiter,
+    turnstile::{FakeVerifier, Verifier},
+};
 
 pub fn test_config() -> Config {
     Config {
@@ -23,5 +28,13 @@ pub fn test_config() -> Config {
 }
 
 pub fn test_state() -> AppState {
-    AppState { config: Arc::new(test_config()) }
+    test_state_with(Arc::new(FakeVerifier(true)), test_config())
+}
+
+pub fn test_state_with(verifier: Arc<dyn Verifier>, config: Config) -> AppState {
+    AppState {
+        limiter: Arc::new(RateLimiter::new(config.renders_per_hour)),
+        config: Arc::new(config),
+        verifier,
+    }
 }

@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use reel_api::{AppState, app, config::Config};
+use reel_api::{AppState, app, config::Config, limit::RateLimiter, turnstile::CloudflareVerifier};
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -11,7 +11,15 @@ async fn main() -> anyhow::Result<()> {
         .init();
     let config = Config::from_env()?;
     let bind = config.bind;
-    let state = AppState { config: Arc::new(config) };
+    let state = AppState {
+        limiter: Arc::new(RateLimiter::new(config.renders_per_hour)),
+        verifier: Arc::new(CloudflareVerifier::new(
+            config.turnstile_secret.clone(),
+            config.turnstile_verify_url.clone(),
+            config.turnstile_hostname.clone(),
+        )),
+        config: Arc::new(config),
+    };
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!(%bind, "reel-api listening");
     axum::serve(listener, app(state).into_make_service_with_connect_info::<SocketAddr>()).await?;

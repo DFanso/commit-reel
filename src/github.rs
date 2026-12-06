@@ -63,21 +63,23 @@ pub fn fetch(login: &str, year: i32, token: &str, today: NaiveDate) -> Result<Ra
 
     // The repositories only need the login, so they load while the user query runs; the
     // avatar needs the user query's URL and downloads while the repositories finish.
+    let cancel = std::sync::atomic::AtomicBool::new(false);
     std::thread::scope(|s| {
         let repos = s.spawn(|| {
             repos_from_both_ends(|dir, after| {
+                if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                    bail!("cancelled");
+                }
                 let vars = json!({"login": login, "after": after, "dir": dir.as_str()});
                 parse_repos_page(&gql(&client, token, REPOS_QUERY, vars)?)
             })
         });
-        // A missing user fails both queries; report the user query's error.
-        let user_json = gql(
-            &client,
-            token,
-            USER_QUERY,
-            json!({"login": login, "from": from, "to": to}),
-        )?;
-        let (login, name, avatar_url, days) = parse_user(&user_json)?;
+        // A missing user fails both queries; report the user query's error, and stop the
+        // repository walk instead of waiting for it.
+        let user = gql(&client, token, USER_QUERY, json!({"login": login, "from": from, "to": to}))
+            .and_then(|j| parse_user(&j))
+            .inspect_err(|_| cancel.store(true, std::sync::atomic::Ordering::Relaxed));
+        let (login, name, avatar_url, days) = user?;
         let avatar = avatar_or_empty(download_avatar(&client, &avatar_url));
         let repos = repos
             .join()
@@ -118,59 +120,72 @@ pub struct RepoPage {
 }
 
 /// GitHub cursors only walk forward, and a 100-repo page takes seconds, so page from both
-/// ends at once (oldest first and newest first), each end taking half of `totalCount`.
-/// Repos are keyed by id, so the overlap where the halves meet counts once. If the halves
-/// miss some (the set changed mid-fetch), the leftover cursors finish the walk one at a
-/// time, which is never slower than paging from one end.
+/// ends at once (oldest first and newest first), each end taking about half of
+/// `totalCount`. The walk is complete when one end reaches its last page or the two meet
+/// (a page holds a repo the other end already fetched); repos are keyed by id, so the
+/// overlap counts once. If the halves stop short of each other (the set changed, or the
+/// halves end exactly on a page boundary), the oldest-first walk carries on until it meets
+/// the other, so the worst case is about the old one-end cost.
 fn repos_from_both_ends<F>(page: F) -> Result<Vec<Repo>>
 where
     F: Fn(Dir, Option<String>) -> Result<RepoPage> + Sync,
 {
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    // Repos by id, and the latest totalCount.
-    let seen: Mutex<(HashMap<String, Repo>, usize)> = Mutex::new((HashMap::new(), 0));
-    let failed = AtomicBool::new(false);
-    // Walks from `after` until the end, a complete set, or (with `half`) half the total.
-    // Returns the cursor it stopped at, if there are more pages.
+    #[derive(Default)]
+    struct Seen {
+        repos: HashMap<String, Repo>,
+        asc: HashSet<String>,
+        desc: HashSet<String>,
+    }
+    let seen = Mutex::new(Seen::default());
+    // Set once the walk is complete, or once either end fails.
+    let stop = AtomicBool::new(false);
+    // Walks from `after` until the walk is complete or (with `half`) this end has half of
+    // the total. Returns the cursor it stopped at when the walk is not complete.
     let walk = |dir: Dir, mut after: Option<String>, half: bool| -> Result<Option<String>> {
         let mut own = 0;
-        loop {
-            if failed.load(Ordering::Relaxed) {
-                return Ok(None);
-            }
-            let p = page(dir, after.take()).inspect_err(|_| failed.store(true, Ordering::Relaxed))?;
+        while !stop.load(Ordering::Relaxed) {
+            let p = page(dir, after.take()).inspect_err(|_| stop.store(true, Ordering::Relaxed))?;
             own += p.repos.len();
-            let complete = {
+            let met = {
                 let mut seen = seen.lock().unwrap_or_else(|e| e.into_inner());
-                seen.0.extend(p.repos);
-                seen.1 = p.total;
-                seen.0.len() >= p.total
+                let Seen { repos, asc, desc } = &mut *seen;
+                let (mine, other) = match dir {
+                    Dir::Asc => (asc, desc),
+                    Dir::Desc => (desc, asc),
+                };
+                let met = p.repos.iter().any(|(id, _)| other.contains(id));
+                for (id, repo) in p.repos {
+                    mine.insert(id.clone());
+                    repos.insert(id, repo);
+                }
+                met
             };
-            if p.next.is_none() || complete || (half && own * 2 >= p.total) {
-                return Ok(p.next.filter(|_| !complete));
+            match p.next {
+                Some(c) if !met => {
+                    if half && own * 2 >= p.total {
+                        return Ok(Some(c));
+                    }
+                    after = Some(c);
+                }
+                _ => stop.store(true, Ordering::Relaxed),
             }
-            after = p.next;
         }
+        Ok(None)
     };
-    let rest = std::thread::scope(|s| {
+    let asc = std::thread::scope(|s| {
         let desc = s.spawn(|| walk(Dir::Desc, None, true));
         let asc = walk(Dir::Asc, None, true);
-        let desc = desc.join().map_err(|_| anyhow!("repository fetch panicked"))?;
-        Ok::<_, anyhow::Error>([(Dir::Asc, asc?), (Dir::Desc, desc?)])
+        desc.join().map_err(|_| anyhow!("repository fetch panicked"))??;
+        asc
     })?;
-    for (dir, cursor) in rest {
-        let missing = {
-            let seen = seen.lock().unwrap_or_else(|e| e.into_inner());
-            seen.0.len() < seen.1
-        };
-        if let Some(c) = cursor.filter(|_| missing) {
-            walk(dir, Some(c), false)?;
-        }
+    if let Some(c) = asc.filter(|_| !stop.load(Ordering::Relaxed)) {
+        walk(Dir::Asc, Some(c), false)?;
     }
-    Ok(seen.into_inner().unwrap_or_else(|e| e.into_inner()).0.into_values().collect())
+    Ok(seen.into_inner().unwrap_or_else(|e| e.into_inner()).repos.into_values().collect())
 }
 
 fn download_avatar(client: &reqwest::blocking::Client, url: &str) -> Result<Vec<u8>> {
@@ -447,45 +462,33 @@ mod tests {
         assert_eq!(r2[0].languages[1].2, None, "null colour stays None");
     }
 
-    /// A fake account with `n` repos (ids 0..n, oldest first) served in pages of `size`.
-    /// Returns the walk's result and how many pages it requested.
-    fn walk_fake(
-        n: usize,
-        size: usize,
-        total: usize,
-        fail: Option<Dir>,
-    ) -> (Result<Vec<Repo>>, usize) {
+    /// A fake pager: each direction serves its own view of the account (ids, oldest
+    /// first) in pages of `size`, reporting that view's length as `totalCount`. Returns
+    /// the walk's result and how many pages it requested.
+    fn walk_views(asc: Vec<usize>, desc: Vec<usize>, size: usize, fail: Option<Dir>) -> (Result<Vec<Repo>>, usize) {
         let calls = std::sync::atomic::AtomicUsize::new(0);
         let r = repos_from_both_ends(|dir, after: Option<String>| {
             calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if fail == Some(dir) {
                 bail!("boom");
             }
-            let start: usize = after.map_or(0, |c| c.parse().unwrap());
             let ids: Vec<usize> = match dir {
-                Dir::Asc => (0..n).collect(),
-                Dir::Desc => (0..n).rev().collect(),
+                Dir::Asc => asc.clone(),
+                Dir::Desc => desc.iter().rev().copied().collect(),
             };
-            let end = (start + size).min(n);
+            let start: usize = after.map_or(0, |c| c.parse().unwrap());
+            let end = (start + size).min(ids.len());
             let repos = ids[start..end]
                 .iter()
-                .map(|i| {
-                    (
-                        format!("R_{i}"),
-                        Repo {
-                            stars: *i as u32,
-                            languages: vec![],
-                        },
-                    )
-                })
+                .map(|i| (format!("R_{i}"), Repo { stars: *i as u32, languages: vec![] }))
                 .collect();
-            Ok(RepoPage {
-                repos,
-                next: (end < n).then(|| end.to_string()),
-                total,
-            })
+            Ok(RepoPage { repos, next: (end < ids.len()).then(|| end.to_string()), total: ids.len() })
         });
         (r, calls.into_inner())
+    }
+
+    fn walk_fake(n: usize, fail: Option<Dir>) -> (Result<Vec<Repo>>, usize) {
+        walk_views((0..n).collect(), (0..n).collect(), 100, fail)
     }
 
     fn star_ids(r: Vec<Repo>) -> Vec<u32> {
@@ -496,33 +499,33 @@ mod tests {
 
     #[test]
     fn both_ends_collect_every_repo_once() {
-        for n in [0, 1, 99, 100, 101, 250, 1132] {
-            let (r, calls) = walk_fake(n, 100, n, None);
-            assert_eq!(
-                star_ids(r.unwrap()),
-                (0..n as u32).collect::<Vec<_>>(),
-                "n={n}"
-            );
-            // Each end walks about half; never more than the sequential page count + 1.
+        for n in [0, 1, 99, 100, 101, 196, 200, 250, 1132] {
+            let (r, calls) = walk_fake(n, None);
+            assert_eq!(star_ids(r.unwrap()), (0..n as u32).collect::<Vec<_>>(), "n={n}");
+            // Each end walks about half; never more than the one-end page count + 1.
             let pages = n.div_ceil(100).max(1);
             assert!(calls <= pages + 1, "n={n}: {calls} calls for {pages} pages");
         }
         // 196 repos: one page from each end, fetched at the same time.
-        assert_eq!(walk_fake(196, 100, 196, None).1, 2);
+        assert_eq!(walk_fake(196, None).1, 2);
     }
 
     #[test]
-    fn both_ends_finish_when_total_is_stale() {
-        // A repo was deleted after totalCount was computed: the union never reaches the
-        // total, so both walks run to their last page and still return everything.
-        let (r, _) = walk_fake(150, 100, 151, None);
-        assert_eq!(r.unwrap().len(), 150);
+    fn both_ends_meet_when_the_set_changes_mid_walk() {
+        // Repo 0 is deleted between the two ends' requests: the newest-first end reports
+        // one repo fewer. Repo 200 stayed public throughout and must not be lost.
+        let (r, _) = walk_views((0..=300).collect(), (1..=300).collect(), 100, None);
+        let ids = star_ids(r.unwrap());
+        assert!((1..=300).all(|i| ids.contains(&i)), "missing repos");
+        // A repo is added: the newest-first end reports one more.
+        let (r, _) = walk_views((0..200).collect(), (0..=200).collect(), 100, None);
+        assert_eq!(star_ids(r.unwrap()), (0..=200).collect::<Vec<_>>());
     }
 
     #[test]
     fn both_ends_report_a_failed_walk() {
         for dir in [Dir::Asc, Dir::Desc] {
-            let (r, _) = walk_fake(500, 100, 500, Some(dir));
+            let (r, _) = walk_fake(500, Some(dir));
             assert!(r.unwrap_err().to_string().contains("boom"));
         }
     }

@@ -55,6 +55,17 @@ hardware they own. The site must not open their home machine to abuse.
   `dfanso.dev`) before the tunnel can be created.
 - **Render cost:** about 19 s and up to about 800 MB RAM per video on the
   laptop. acer is slower: expect about 30 s.
+- **Disks on acer:** root is a 119 GB **SSD** (sda, LUKS/btrfs). A 931 GB
+  **HDD** (sdb1, ext4, about 910 GB free) is mounted at `/srv/share`. **All job
+  output (MP4, PNG, `.part` files) and the cache live on the HDD**, in
+  `/srv/share/commit-reel/data`, which is bind-mounted to `/data` in the
+  container. This keeps writes off the root SSD (user request). The container's
+  `/tmp` is a small tmpfs (RAM). Docker logs use the json-file driver with
+  rotation (`max-size: 10m`, `max-file: 3`). The image build is a one-time SSD
+  write and is accepted.
+- **Existing tunnels:** the account's Cloudflare tunnels `kattage server eka`
+  and `local`, and acer's quick-tunnel `cloudflared` container, are left
+  untouched. A new tunnel `commit-reel` is created.
 
 ## Approaches considered (exposure)
 
@@ -75,7 +86,7 @@ dfanso.github.io/commit-reel  -->  wrapped.dfanso.dev  --tunnel-->  cloudflared-
                                                                       - axum HTTP on :8080 (not published)
                                                                       - job queue, 1 worker
                                                                       - renders via commit-reel lib
-                                                                      - /data scratch volume (24 h TTL)
+                                                                      - /data on HDD (24 h TTL)
 ```
 
 - **One Cargo workspace, two binaries.** The existing CLI stays as it is.
@@ -140,8 +151,9 @@ dfanso.github.io/commit-reel  -->  wrapped.dfanso.dev  --tunnel-->  cloudflared-
   `http://localhost:*` for development.
 - **Timeouts.** A render running past 180 s is killed (ffmpeg child included)
   and the job fails. A GitHub fetch times out at 20 s.
-- **Disk.** Files live in `/data/{id}/`. A sweeper deletes anything older than
-  24 h, and also deletes the oldest files whenever `/data` grows past 5 GB.
+- **Disk.** Files live in `/data/{id}/` on the acer HDD. A sweeper deletes
+  anything older than 24 h, and also deletes the oldest files whenever `/data`
+  grows past 20 GB.
 - **GitHub token.** A fine-grained or classic token with **no scopes**
   (public read), given through a Docker secret or env file with mode 600. It is
   never logged. When GitHub returns a rate-limit error, the job fails with
@@ -155,7 +167,9 @@ dfanso.github.io/commit-reel  -->  wrapped.dfanso.dev  --tunnel-->  cloudflared-
     `/data` volume as the only writable path (plus a tmpfs `/tmp`)
   - `cap_drop: [ALL]` and `no-new-privileges`
   - `mem_limit: 2g`, `cpus: 6` (leaving acer room for its other services)
-  - no Docker socket and no host mounts besides the data volume
+  - no Docker socket and no host mounts besides the data bind mount
+    (`/srv/share/commit-reel/data` on the HDD, owned by uid 10001)
+  - json-file logging with `max-size: 10m`, `max-file: 3`
 - `cloudflared-reel` runs on its own tunnel credentials, with no host network.
 
 ## Music (replaces the git-wrapped.com MP3s)

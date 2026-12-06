@@ -225,3 +225,27 @@ async fn cors_allows_pages_origin_only() {
     let r = pre("http://localhost:5173").await.unwrap();
     assert_eq!(r.headers()["access-control-allow-origin"], "http://localhost:5173");
 }
+
+#[tokio::test]
+async fn poster_after_failure_is_not_a_png() {
+    let base = serve(true, fake_config("failposter")).await;
+    let c = Client::new();
+    let r = post(&c, &base, "dfanso", "lofi", "6.6.6.6").await;
+    let id = r.json::<Value>().await.unwrap()["id"].as_str().unwrap().to_string();
+    let done = wait_done(&c, &base, &id).await;
+    assert_eq!(done["status"], "failed");
+    let r = c.get(format!("{base}/api/jobs/{id}/poster")).send().await.unwrap();
+    assert!(matches!(r.status(), StatusCode::CONFLICT | StatusCode::NOT_FOUND), "{}", r.status());
+    assert!(r.headers().get("content-disposition").is_none());
+}
+
+#[tokio::test]
+async fn poster_before_ready_is_409() {
+    let base = serve(true, fake_config("hang")).await;
+    let c = Client::new();
+    let r = post(&c, &base, "slow", "lofi", "7.7.7.7").await;
+    let id = r.json::<Value>().await.unwrap()["id"].as_str().unwrap().to_string();
+    let r = c.get(format!("{base}/api/jobs/{id}/poster")).send().await.unwrap();
+    assert_eq!(r.status(), StatusCode::CONFLICT);
+    assert_eq!(r.json::<Value>().await.unwrap()["error"], "not ready");
+}

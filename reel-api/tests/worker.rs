@@ -57,6 +57,18 @@ async fn notfound_maps_to_generic_error() {
     let v = wait_done(&state, &id, 10).await;
     assert_eq!(v.status, Status::Failed);
     assert_eq!(v.error, Some("user not found"));
+    assert!(!state.jobs.dir(&id).unwrap().exists(), "job dir removed");
+}
+
+#[tokio::test]
+async fn active_cooldown_fails_job_without_spawning() {
+    let (state, _d) = setup("ok", "m");
+    state.cooldown.set_until(Instant::now() + Duration::from_secs(60));
+    let id = submit(&state, "carol");
+    let v = wait_done(&state, &id, 10).await;
+    assert_eq!(v.status, Status::Failed);
+    assert_eq!(v.error, Some("busy, try again in a few minutes"));
+    assert!(!state.jobs.dir(&id).unwrap().exists(), "renderer never invoked");
 }
 
 #[tokio::test]

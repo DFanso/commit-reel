@@ -33,7 +33,14 @@ impl Cooldown {
 pub async fn run_worker(state: AppState) {
     loop {
         while let Some(job) = state.jobs.next_queued() {
-            run_job(&state, job).await;
+            let id = job.id.clone();
+            let dir = job.dir.clone();
+            let st = state.clone();
+            if tokio::spawn(async move { run_job(&st, job).await }).await.is_err() {
+                tracing::error!(job = %id, "render task panicked");
+                let _ = tokio::fs::remove_dir_all(&dir).await;
+                state.jobs.finish_err(&id, FAILED);
+            }
         }
         state.jobs.notify.notified().await;
     }
@@ -47,6 +54,11 @@ enum Outcome {
 async fn run_job(state: &AppState, job: Job) {
     let id = job.id.clone();
     state.jobs.set_rendering(&id);
+    if state.cooldown.active(Instant::now()) {
+        let _ = tokio::fs::remove_dir_all(&job.dir).await;
+        state.jobs.finish_err(&id, "busy, try again in a few minutes");
+        return;
+    }
     let outcome = render(state, &job).await;
     match outcome {
         Outcome::Ok => {
@@ -172,7 +184,7 @@ fn cooldown_until(reset: Option<u64>) -> Instant {
         && let Some(d) = Duration::from_secs(r).checked_sub(since)
         && !d.is_zero()
     {
-        return now + d;
+        return now.checked_add(d).unwrap_or_else(|| now + DEFAULT_COOLDOWN);
     }
     now + DEFAULT_COOLDOWN
 }

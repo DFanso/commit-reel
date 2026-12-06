@@ -218,6 +218,7 @@ impl Jobs {
         let mut g = self.lock();
         let Some(j) = g.jobs.get_mut(id) else { return };
         j.status = Status::Failed;
+        j.poster_ready = false;
         j.error = Some(err);
         j.finished_at = Some(Instant::now());
         let key = j.key.clone();

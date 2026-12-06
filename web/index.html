@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>commit-reel: your year in code</title>
+  <meta name="description" content="Turn a GitHub user's year into a vertical story video and a summary poster.">
+  <meta name="theme-color" content="#0b0b0b">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=JetBrains+Mono:wght@400;700&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-state="idle">
+  <a class="skip" href="#main">Skip to the form</a>
+
+  <header class="top">
+    <p class="brand"><span class="brand-mark" aria-hidden="true"></span>commit-reel</p>
+    <ol class="steps" aria-label="Progress">
+      <li data-step="idle"><span class="bar"></span><span class="step-name">Details</span></li>
+      <li data-step="queued"><span class="bar"></span><span class="step-name">Queue</span></li>
+      <li data-step="rendering"><span class="bar"></span><span class="step-name">Render</span></li>
+      <li data-step="done"><span class="bar"></span><span class="step-name">Download</span></li>
+    </ol>
+  </header>
+
+  <main id="main" class="layout">
+    <section class="intro">
+      <h1>Rewind your year in code.</h1>
+      <p class="lede">Enter a GitHub username. We turn its public activity this year into a vertical story video and a poster you can share.</p>
+    </section>
+
+    <!-- Form: shown in idle and error states -->
+    <form class="panel form" id="form" novalidate>
+      <div class="field">
+        <label for="login">GitHub username</label>
+        <div class="input-wrap">
+          <span class="at" aria-hidden="true">@</span>
+          <input id="login" name="login" type="text" autocomplete="off" autocapitalize="off"
+                 spellcheck="false" inputmode="text" maxlength="39" placeholder="octocat" required>
+        </div>
+      </div>
+
+      <fieldset class="field music">
+        <legend>Music</legend>
+        <div class="music-grid">
+          <label class="chip chip-lime"><input type="radio" name="music" value="techno" checked><span class="chip-name">Techno</span><span class="chip-meta">129 bpm</span></label>
+          <label class="chip chip-pink"><input type="radio" name="music" value="acoustic"><span class="chip-name">Acoustic</span><span class="chip-meta">129 bpm</span></label>
+          <label class="chip chip-lav"><input type="radio" name="music" value="lofi"><span class="chip-name">Lo-fi</span><span class="chip-meta">89 bpm</span></label>
+          <label class="chip chip-off"><input type="radio" name="music" value="off"><span class="chip-name">Off</span><span class="chip-meta">silent</span></label>
+        </div>
+      </fieldset>
+
+      <div class="verify">
+        <!-- Mockup placeholder for the Cloudflare Turnstile widget (300x65). -->
+        <div id="turnstile" class="turnstile-mock" role="img" aria-label="Verification check (placeholder)">
+          <span class="ts-check" aria-hidden="true"></span>
+          <span class="ts-text">Success!</span>
+          <span class="ts-brand" aria-hidden="true"><b>CLOUDFLARE</b><small>Privacy · Terms</small></span>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" id="submit" type="submit">Make my reel</button>
+    </form>
+
+    <!-- Job summary: shown in queued, rendering and done states -->
+    <section class="panel job" id="job" aria-label="Your reel">
+      <p class="job-who"><span class="job-login" id="job-login">@DFanso</span></p>
+      <p class="job-meta"><span id="job-music">Techno</span> soundtrack</p>
+      <div class="job-poster" id="job-poster-wait">
+        <div class="poster-wait" aria-hidden="true"></div>
+        <p class="poster-wait-text">Your poster appears here as soon as it is drawn, before the video finishes.</p>
+      </div>
+      <div class="job-poster" id="job-poster" hidden>
+        <img id="poster-img" src="" alt="Summary poster for the reel" width="1080" height="1920">
+        <div class="job-actions">
+          <a class="btn btn-primary" id="dl-video" href="#" download hidden>Download video</a>
+          <a class="btn btn-secondary" id="dl-poster" href="#" download>Download poster</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Stage: the coloured "slide" that shows what is happening -->
+    <section class="stage" id="stage" aria-live="polite">
+      <div class="slide slide-idle" data-for="idle">
+        <p class="slide-label">Year in code</p>
+        <p class="slide-year" aria-hidden="true">20<br>26</p>
+        <div class="grid" aria-hidden="true">
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        </div>
+        <span class="tile tile-green" aria-hidden="true"></span>
+        <p class="slide-foot">1080 × 1920 story video<br>and a summary poster.</p>
+      </div>
+
+      <div class="slide slide-queued" data-for="queued">
+        <p class="slide-label">Waiting to start</p>
+        <p class="slide-big" id="queue-pos" aria-hidden="true">3</p>
+        <p class="slide-title" id="queue-text">Position 3 in queue</p>
+        <div class="queue-row" id="queue-row" aria-hidden="true"></div>
+        <p class="slide-foot">Reels render one at a time. This page updates on its own.</p>
+      </div>
+
+      <div class="slide slide-rendering" data-for="rendering">
+        <p class="slide-label">Rendering</p>
+        <p class="slide-big" aria-hidden="true"><span id="pct">62</span><small>%</small></p>
+        <div class="meter" id="meter" role="progressbar" aria-label="Render progress"
+             aria-valuemin="0" aria-valuemax="100" aria-valuenow="62"></div>
+        <p class="slide-foot">Drawing every frame of your year. This usually takes about a minute.</p>
+      </div>
+
+      <div class="slide slide-done" data-for="done">
+        <video id="video" controls playsinline preload="metadata" width="1080" height="1920"
+               aria-label="Preview of your reel"></video>
+      </div>
+
+      <div class="slide slide-error" data-for="error" role="alert">
+        <p class="slide-label">Render stopped</p>
+        <p class="slide-error-msg" id="error-msg">user not found</p>
+        <p class="slide-foot" id="error-hint">Check the spelling of the username, then try again.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p class="foot-note">Inspired by the style of git-wrapped.com; not affiliated</p>
+    <div class="foot-credits">
+      <p class="foot-head">Music</p>
+      <ul>
+        <li>“Laserpack” by Kevin MacLeod (<a href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1800018">incompetech.com</a>), licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+        <li>“Porch Swing Days - faster” by Kevin MacLeod (<a href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100716">incompetech.com</a>), licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+        <li>“Almost Bliss” by Kevin MacLeod (<a href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1900015">incompetech.com</a>), licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+      </ul>
+    </div>
+    <p class="foot-repo"><a href="https://github.com/DFanso/commit-reel">Source on GitHub</a></p>
+  </footer>
+
+  <!-- MOCKUP ONLY: state switcher, removed in the wiring phase. -->
+  <nav class="mock-switch" id="mock-switch" aria-label="Mockup states"></nav>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

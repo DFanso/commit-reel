@@ -856,26 +856,58 @@ body:not([data-state="idle"]) .intro h1 { font-size: clamp(2rem, 9vw, 3.5rem); }
 /* ---------- Footer ---------- */
 .foot {
   width: 100%; max-width: 1200px; margin: 0 auto;
-  padding: 26px var(--pad-r) max(32px, calc(16px + env(safe-area-inset-bottom))) var(--pad-l);
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 8px var(--pad-r) max(28px, calc(16px + env(safe-area-inset-bottom))) var(--pad-l);
   display: grid; gap: 16px;
-  font-family: var(--mono); font-size: var(--t-label); line-height: 1.6; color: var(--faint);
-  position: relative;
-}
-.foot::before {
-  content: "";
-  position: absolute; left: var(--pad-l); right: var(--pad-r); top: -1px; height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(139, 92, 255, 0.7), rgba(67, 232, 255, 0.7), transparent);
+  font-family: var(--mono); font-size: var(--t-label); line-height: 1.65; color: var(--muted);
 }
 .foot p { margin: 0; }
 .foot p, .foot li { overflow-wrap: anywhere; }
-.foot-note { color: var(--muted); }
-.foot-head { color: var(--muted); margin-bottom: 4px !important; }
+.foot a { color: var(--text); text-decoration-color: rgba(255, 255, 255, 0.3); transition: color 0.2s, text-decoration-color 0.2s; }
+.foot a:hover { color: var(--cyan); text-decoration-color: var(--cyan); }
+.foot ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .foot li a:last-child { white-space: nowrap; }
-.foot ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
-.foot-repo { display: grid; gap: 4px; align-content: start; }
+
+.foot-card {
+  border-radius: var(--r-xl);
+  padding: 24px;
+  display: grid; gap: 24px;
+}
+.foot-brand { display: flex; align-items: center; gap: 14px; }
+.foot-logo {
+  width: 52px; height: 52px; flex: none; border-radius: 14px; display: block;
+  box-shadow: 0 0 24px rgba(139, 92, 255, 0.55), 0 10px 24px -10px rgba(0, 0, 0, 0.8);
+}
+.foot-name {
+  font-family: var(--display); font-weight: 900; font-variation-settings: "wdth" 120;
+  font-size: var(--t-lead); line-height: 1.1; color: var(--text);
+}
+.foot-tag { margin-top: 4px !important; font-family: var(--display); font-size: var(--t-small); line-height: 1.4; color: var(--muted); max-width: 30ch; }
+.foot-head {
+  margin-bottom: 10px !important;
+  display: flex; align-items: center; gap: 8px;
+  font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text);
+}
+.foot-head::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--cyan); box-shadow: 0 0 10px var(--cyan);
+}
+.foot-links .foot-head::before { background: var(--magenta); box-shadow: 0 0 10px var(--magenta); }
+
+.foot-bar {
+  position: relative;
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px;
+  padding: 14px 6px 0;
+}
+.foot-bar::before {
+  content: "";
+  position: absolute; left: 0; right: 0; top: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(139, 92, 255, 0.7), rgba(67, 232, 255, 0.7), transparent);
+}
 .foot-built { color: var(--muted); }
-.foot-built a { color: var(--cyan); }
+.foot-built a { color: var(--cyan); font-weight: 700; text-decoration: none; }
+.foot-built a:hover { text-decoration: underline; }
+.foot-dot { margin: 0 10px; color: var(--faint); }
+.foot-note { color: var(--faint); }
 
 /* ---------- Phones and tablets (single column) ---------- */
 @media (max-width: 899px) {
@@ -982,10 +1014,7 @@ body:not([data-state="idle"]) .intro h1 { font-size: clamp(2rem, 9vw, 3.5rem); }
   .job-poster { grid-template-columns: 148px minmax(0, 1fr); }
   .job-poster img, .poster-wait { width: 148px; }
   .job-actions .btn { width: auto; align-self: flex-start; padding: 0 28px; }
-  .foot {
-    grid-template-columns: 1fr 2fr auto; column-gap: 40px; padding-bottom: 32px;
-  }
-  .foot-repo { text-align: right; }
+  .foot-card { grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr) auto; column-gap: 40px; padding: 28px 32px; align-items: start; }
 }
 
 /* Browsers without backdrop-filter get a solid, still readable glass. */

@@ -93,6 +93,15 @@ pub(crate) fn shadow_tile(s: &Stats, slide: Slide, t: f32, at: f32) -> String {
     svg::group(&format!("translate({cx} {cy}) rotate({rot}) scale({p}) translate({} {})", -cx, -cy), 1.0, &body)
 }
 
+/// Test helper: opacity of the innermost group enclosing the text element whose content is
+/// exactly `word` (0 if absent).
+#[cfg(test)]
+pub(crate) fn line_opacity(doc: &str, word: &str) -> f32 {
+    let Some(end) = doc.find(&format!(">{word}<")) else { return 0.0 };
+    let i = doc[..end].rfind("opacity=\"").unwrap() + 9;
+    doc[i..].split('"').next().unwrap().parse().unwrap()
+}
+
 /// Placeholder body: the slide name, centred.
 pub fn render(slide: Slide, s: &Stats, local: f32) -> String {
     match slide {

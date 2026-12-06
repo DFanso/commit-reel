@@ -5,13 +5,14 @@
 //   2.95 s "And you've been on fire." rolls in 2.85..3.05 (lines roll up one line pitch,
 //          cross-fading with no blank frame; clipped band as on Month/Day)
 //   4.95 s "Let's see your streak."  (rolls out 6.85..7.05)
-//   7.0 s  reveal: lime number counts up 0 -> N over 1.0 s (ref 46/63/70/72/73 at 7.0..8.0)
+//   6.89 s reveal: lime number fades in while counting 0 -> N over 1.5 s, front-loaded
+//          (ref 29 / 50 / 62 at 7.0 / 7.15 / 7.3; 73 by ~8.2)
 //   7.0 s  "days straight." rises; 12 squares pop in from 7.1 s with a 0.04 s stagger
 //   7.25 s date range + "YOUR BEST RUN OF {year}" fade in
 //   7.4 s  "Consistency is key. You / didn't miss a day for" fades in above the number
 //   8.5 s  at rest until 12.6 s
 
-use crate::anim::{count, ease_out_back, ease_out_cubic, prog};
+use crate::anim::{count, count_frac, ease_out_back, ease_out_cubic, ease_out_expo, prog};
 use crate::fonts::{self, Family};
 use crate::slides::{clip_lines, rise, shadow_tile, style, swap_line};
 use crate::stats::Stats;
@@ -22,6 +23,10 @@ use crate::timeline::Slide;
 pub const NUMBER_BOX: f32 = 900.0;
 
 const LIME: &str = "#d4ff3a";
+/// The count-up: front-loaded (expo) like the recording, which starts it just before the
+/// 7.0 s beat (fitted to 29 / 50 / 62 at 7.0 / 7.15 / 7.3 s).
+const COUNT_START: f32 = 6.89;
+const COUNT_DUR: f32 = 1.5;
 /// Intro lines roll by one line pitch.
 const ROLL: f32 = 85.0;
 
@@ -64,10 +69,13 @@ pub fn render(s: &Stats, t: f32) -> String {
     let fin = count(days, 1.0);
     let size = fonts::fit(&fin, Family::Display, 900, 125.0, 580.0, NUMBER_BOX);
     let num = style(Family::Display, 900, 125.0, size, Anchor::Start, LIME, 0.0);
-    let pn = prog(t, 7.0, 1.0);
+    if t >= COUNT_START {
+        // the number fades in while it counts
+        let o = ease_out_cubic(prog(t, COUNT_START, 0.35));
+        let shown = count_frac(days, ease_out_expo(prog(t, COUNT_START, COUNT_DUR)));
+        out += &svg::group("", o, &svg::text(84.0, 1064.0, &num, &shown));
+    }
     if t >= 7.0 {
-        let o = ease_out_cubic(prog(t, 7.0, 0.2));
-        out += &svg::group("", o, &svg::text(84.0, 1064.0, &num, &count(days, pn)));
         let ds = style(Family::Display, 800, 125.0, 112.0, Anchor::Start, "#f3f1ec", 0.0);
         let ds_size = fonts::fit("days straight.", Family::Display, 800, 125.0, 112.0, 930.0);
         let ds = crate::svg::TextStyle { size: ds_size, ..ds };
@@ -103,6 +111,7 @@ pub fn render(s: &Stats, t: f32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::slides::line_opacity;
     use resvg::usvg;
 
     fn sample() -> Stats {
@@ -162,12 +171,6 @@ mod tests {
         assert!(fonts::measure("365", Family::Display, 900, 125.0, size) <= NUMBER_BOX + 0.5);
     }
 
-    /// Opacity of the innermost group enclosing the text `word` (0 if absent).
-    fn line_opacity(doc: &str, word: &str) -> f32 {
-        let Some(end) = doc.find(&format!(">{word}<")) else { return 0.0 };
-        let i = doc[..end].rfind("opacity=\"").unwrap() + 9;
-        doc[i..].split('"').next().unwrap().parse().unwrap()
-    }
 
     #[test]
     fn streak_lines_never_blank() {
@@ -181,5 +184,29 @@ mod tests {
             assert!(o > 0.99, "blank at {t}: {o}");
             t += 0.01;
         }
+    }
+    /// The number the slide shows at `t` (None before it appears): the only all-digit text.
+    fn shown(s: &Stats, t: f32) -> Option<u32> {
+        render(s, t)
+            .split('>')
+            .map(|p| p.split('<').next().unwrap())
+            .find(|c| !c.is_empty() && c.chars().all(|ch| ch.is_ascii_digit() || ch == ','))
+            .map(|c| c.replace(',', "").parse().unwrap())
+    }
+
+    #[test]
+    fn streak_count_up_tracks_recording() {
+        // reference (ref 13.6 s + offset): 29 / 50 / 62 at 7.0 / 7.15 / 7.3, 73 by ~8.3
+        let s = sample();
+        for (t, want) in [(7.0, 29.0), (7.15, 50.0), (7.3, 62.0)] {
+            let got = shown(&s, t).unwrap_or(0) as f32;
+            assert!((got - want).abs() <= 4.0, "at {t}: {got} vs {want}");
+        }
+        assert_eq!(shown(&s, 6.8), None);
+        assert_eq!(shown(&s, 9.0), Some(73));
+        // the number fades in while it counts
+        let doc = render(&s, 7.0);
+        let o = line_opacity(&doc, &shown(&s, 7.0).unwrap().to_string());
+        assert!(o > 0.0 && o < 1.0, "{o}");
     }
 }

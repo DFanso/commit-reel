@@ -143,6 +143,7 @@ mod tests {
     use super::*;
     use crate::fonts::{self, Family};
     use crate::svg;
+    use crate::slides::line_opacity;
     use resvg::usvg;
 
     fn sample() -> Stats {
@@ -153,12 +154,6 @@ mod tests {
         usvg::Tree::from_str(&svg::doc(doc), &usvg::Options { fontdb: fonts::db().clone(), ..Default::default() }).unwrap();
     }
 
-    /// Opacity of the innermost group enclosing the text `word` (0 if absent).
-    fn line_opacity(doc: &str, word: &str) -> f32 {
-        let Some(end) = doc.find(&format!(">{word}<")) else { return 0.0 };
-        let i = doc[..end].rfind("opacity=\"").unwrap() + 9;
-        doc[i..].split('"').next().unwrap().parse().unwrap()
-    }
 
     #[test]
     fn stars_parses_at_beats() {

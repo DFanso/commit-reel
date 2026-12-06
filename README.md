@@ -68,14 +68,22 @@ fetched, so a missing track or a missing ffmpeg fails straight away.
 
 ## Music
 
-**No music is shipped with this repo.** The presets `techno`, `acoustic` and
-`lofi` look for `assets/music/techno-house.mp3`, `acoustic-indie.mp3` and
-`chill-lofi.mp3` (under the current directory, or next to the binary). Those
-files are local only and gitignored, and you won't have them in a fresh clone.
+The presets `techno`, `acoustic` and `lofi` use three bundled tracks in
+`assets/music/` (`techno-house.mp3`, `acoustic-indie.mp3`, `chill-lofi.mp3`),
+looked up under the current directory or next to the binary. All three are by
+Kevin MacLeod and licensed under CC BY 4.0, so if you publish a video made with
+them, credit them:
 
-So use `--music <path>` with a track you have the rights to, or `--music off`
-for a silent video. Short tracks loop; the audio fades out over the last two
-seconds.
+- "Laserpack" by Kevin MacLeod (https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1800018), licensed under CC BY 4.0
+- "Porch Swing Days - faster" by Kevin MacLeod (https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100716), licensed under CC BY 4.0
+- "Almost Bliss" by Kevin MacLeod (https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1900015), licensed under CC BY 4.0
+
+The files are trimmed to 120 seconds with a short fade-out. Details are in
+[assets/music/CREDITS.md](assets/music/CREDITS.md).
+
+You can also use `--music <path>` with a track you have the rights to, or
+`--music off` for a silent video. Short tracks loop; the audio fades out over
+the last two seconds.
 
 ## What's in the numbers
 

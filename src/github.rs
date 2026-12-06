@@ -3,6 +3,25 @@ use anyhow::{Context, Result, anyhow, bail};
 use chrono::NaiveDate;
 use serde_json::{Value, json};
 use std::process::Command;
+use std::time::Duration;
+
+/// Typed GitHub failures that the CLI maps to exit codes (3 and 4).
+#[derive(Debug)]
+pub enum FetchError {
+    NotFound(String),
+    RateLimited { reset: Option<i64> },
+}
+
+impl std::fmt::Display for FetchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            FetchError::NotFound(login) => write!(f, "GitHub user '{login}' not found"),
+            FetchError::RateLimited { .. } => write!(f, "GitHub rate limit exceeded"),
+        }
+    }
+}
+
+impl std::error::Error for FetchError {}
 
 const ENDPOINT: &str = "https://api.github.com/graphql";
 
@@ -36,6 +55,7 @@ pub fn year_range(year: i32, today: NaiveDate) -> (NaiveDate, NaiveDate) {
 pub fn fetch(login: &str, year: i32, token: &str, today: NaiveDate) -> Result<RawData> {
     let client = reqwest::blocking::Client::builder()
         .user_agent("commit-reel")
+        .timeout(Duration::from_secs(20))
         .build()?;
     let (start, end) = year_range(year, today);
     let from = format!("{}T00:00:00Z", start);
@@ -99,6 +119,15 @@ fn gql(client: &reqwest::blocking::Client, token: &str, query: &str, vars: Value
     if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
         bail!("GitHub token rejected (401)");
     }
+    let status = resp.status();
+    let reset = resp
+        .headers()
+        .get("x-ratelimit-reset")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse::<i64>().ok());
+    if status == reqwest::StatusCode::FORBIDDEN || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err(FetchError::RateLimited { reset }.into());
+    }
     let resp = resp.error_for_status().context("GitHub request failed")?;
     resp.json().context("parsing GitHub response")
 }
@@ -115,7 +144,10 @@ fn check_errors(json: &Value) -> Result<&Value> {
                 .nth(1)
                 .and_then(|r| r.split('\'').next())
                 .unwrap_or("?");
-            bail!("GitHub user '{login}' not found");
+            return Err(FetchError::NotFound(login.to_string()).into());
+        }
+        if errors.iter().any(|e| e["type"] == "RATE_LIMITED") {
+            return Err(FetchError::RateLimited { reset: None }.into());
         }
         let all: Vec<String> = errors.iter().map(msg_of).collect();
         bail!("GitHub API error: {}", all.join("; "));
@@ -230,6 +262,15 @@ mod tests {
         let j = fx(include_str!("../fixtures/graphql_notfound.json"));
         let e = parse_user(&j).unwrap_err().to_string();
         assert!(e.contains("GitHub user 'x' not found"), "{e}");
+        let e = parse_user(&j).unwrap_err();
+        assert!(matches!(e.downcast_ref::<FetchError>(), Some(FetchError::NotFound(_))));
+    }
+
+    #[test]
+    fn rate_limited_graphql_error() {
+        let j = fx(include_str!("../fixtures/graphql_ratelimited.json"));
+        let e = parse_user(&j).unwrap_err();
+        assert!(matches!(e.downcast_ref::<FetchError>(), Some(FetchError::RateLimited { .. })));
     }
 
     #[test]

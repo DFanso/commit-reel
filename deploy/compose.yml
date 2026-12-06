@@ -1,0 +1,39 @@
+name: commit-reel
+services:
+  reel-api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    env_file: /opt/commit-reel/api.env
+    restart: unless-stopped
+    init: true
+    pids_limit: 256
+    read_only: true
+    tmpfs: ["/tmp:size=256m"]
+    volumes: ["/srv/share/commit-reel/data:/data"]
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2g
+    cpus: 6
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+    networks: [reel]
+  cloudflared-reel:
+    image: cloudflare/cloudflared:2026.12.0
+    command: tunnel --no-autoupdate run
+    env_file: /opt/commit-reel/tunnel.env
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+    networks: [reel]
+    depends_on: [reel-api]
+networks:
+  reel:
+    driver: bridge
+    internal: false

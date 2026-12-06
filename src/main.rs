@@ -52,6 +52,12 @@ struct Cli {
     /// (else frame.png), instead of rendering the video
     #[arg(long, hide = true)]
     frame_at: Option<f32>,
+    /// Also write the poster frame as a PNG (video mode only)
+    #[arg(long)]
+    poster: Option<PathBuf>,
+    /// Print `poster ready` and `progress <done>/<total>` lines to stderr
+    #[arg(long, hide = true)]
+    progress: bool,
 }
 
 fn secs(d: Duration) -> String {
@@ -63,6 +69,14 @@ fn check_year(year: i32, today: chrono::NaiveDate) -> Result<()> {
         bail!("year {year} hasn't happened yet");
     }
     Ok(())
+}
+
+/// Write one line to stderr and flush it right away.
+fn report(line: std::fmt::Arguments) {
+    use std::io::Write;
+    let mut err = std::io::stderr().lock();
+    let _ = writeln!(err, "{line}");
+    let _ = err.flush();
 }
 
 fn run() -> Result<()> {
@@ -130,7 +144,19 @@ fn run() -> Result<()> {
         .output
         .clone()
         .unwrap_or_else(|| PathBuf::from(format!("{}-{}.mp4", stats.login, stats.year)));
-    let mut t = render::video(&stats, cli.fps, music.as_deref(), &out)?;
+    if let Some(png) = &cli.poster {
+        render::still(&stats, png)?;
+        if cli.progress {
+            report(format_args!("poster ready"));
+        }
+    }
+    let mut t = if cli.progress {
+        render::video_with_progress(&stats, cli.fps, music.as_deref(), &out, &mut |done, total| {
+            report(format_args!("progress {done}/{total}"));
+        })?
+    } else {
+        render::video(&stats, cli.fps, music.as_deref(), &out)?
+    };
     t.fetch = fetch_time;
     println!(
         "fetch {} · render {} · encode {}",
@@ -145,7 +171,17 @@ fn run() -> Result<()> {
 fn main() {
     if let Err(e) = run() {
         eprintln!("error: {e:#}");
-        std::process::exit(1);
+        let code = match e.downcast_ref::<github::FetchError>() {
+            Some(github::FetchError::NotFound(_)) => 3,
+            Some(github::FetchError::RateLimited { reset }) => {
+                if let Some(r) = reset {
+                    eprintln!("rate-limit-reset {r}");
+                }
+                4
+            }
+            None => 1,
+        };
+        std::process::exit(code);
     }
 }
 

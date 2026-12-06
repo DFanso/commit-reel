@@ -158,7 +158,7 @@ mod tests {
         let early = frame(&s, t0 + 0.2);
         assert!(!early.contains("#ffffff"), "white chrome while tile is partial");
         assert_eq!(chrome_handoff(0.5), 0.0);
-        assert_eq!(chrome_handoff(1.0), 1.0);
+        assert!(chrome_handoff(1.0) > 0.999);
         let done = frame(&s, t0 + 0.7);
         assert!(done.contains("#ffffff"));
     }

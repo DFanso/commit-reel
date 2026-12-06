@@ -113,6 +113,11 @@ async fn render(state: &AppState, job: &Job) -> Outcome {
     // Own process group, so a timeout can kill the CLI and the ffmpeg it started.
     #[cfg(unix)]
     cmd.process_group(0);
+    // Windows needs SystemRoot for networking (DNS fails without it), and env_clear drops it.
+    #[cfg(windows)]
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        cmd.env("SystemRoot", root);
+    }
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {

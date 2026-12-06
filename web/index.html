@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>commit-reel: your GitHub year in code, as a story video</title>
   <meta name="description" content="Free GitHub year-in-review: enter a username and get a vertical story video (1080×1920) and a summary poster of commits, streaks, languages and stars.">
-  <meta name="theme-color" content="#0b0b0b">
+  <meta name="theme-color" content="#05040f">
   <meta name="color-scheme" content="dark">
   <meta name="author" content="DFanso">
   <meta name="robots" content="index, follow">
@@ -54,6 +54,14 @@
 <body data-state="idle">
   <a class="skip" href="#main">Skip to the form</a>
 
+  <!-- Backdrop: nebula glow plus a starfield drawn by fx.js -->
+  <div class="cosmos" aria-hidden="true">
+    <div class="nebula nebula-a"></div>
+    <div class="nebula nebula-b"></div>
+    <div class="nebula nebula-c"></div>
+    <canvas id="stars"></canvas>
+  </div>
+
   <header class="top">
     <p class="brand"><span class="brand-mark" aria-hidden="true"></span>commit-reel</p>
     <ol class="steps" aria-label="Progress">
@@ -71,7 +79,7 @@
     </section>
 
     <!-- Form: shown in idle and error states -->
-    <form class="panel form" id="form" novalidate>
+    <form class="panel glass form" id="form" novalidate data-tilt="soft">
       <div class="field">
         <label for="login">GitHub username</label>
         <div class="input-wrap">
@@ -100,7 +108,7 @@
     </form>
 
     <!-- Job summary: shown in queued, rendering and done states -->
-    <section class="panel job" id="job" aria-label="Your reel">
+    <section class="panel glass job" id="job" aria-label="Your reel" data-tilt="soft">
       <p class="job-who"><span class="job-login" id="job-login"></span></p>
       <p class="job-meta"><span id="job-music"></span> soundtrack</p>
       <div class="job-poster" id="job-poster-wait">
@@ -120,7 +128,8 @@
     </section>
 
     <!-- Stage: the coloured "slide" that shows what is happening -->
-    <section class="stage" id="stage" aria-live="polite">
+    <section class="stage" id="stage" aria-live="polite" data-tilt="card">
+      <div class="stage-glare" aria-hidden="true"></div>
       <div class="slide slide-idle" data-for="idle">
         <p class="slide-label">Year in code</p>
         <p class="slide-year" id="slide-year" aria-hidden="true">20<br>26</p>
@@ -129,12 +138,13 @@
           <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
           <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
         </div>
-        <span class="tile tile-green" aria-hidden="true"></span>
+        <div class="orb" aria-hidden="true"><span class="orb-ring"></span></div>
         <p class="slide-foot">1080 × 1920 story video<br>and a summary poster.</p>
       </div>
 
       <div class="slide slide-queued" data-for="queued">
         <p class="slide-label">Waiting to start</p>
+        <div class="orbit" aria-hidden="true"><span></span><span></span><span></span></div>
         <p class="slide-big" id="queue-pos" aria-hidden="true">1</p>
         <p class="slide-title" id="queue-text">Position 1 in queue</p>
         <div class="queue-row" id="queue-row" aria-hidden="true"></div>
@@ -143,7 +153,9 @@
 
       <div class="slide slide-rendering" data-for="rendering">
         <p class="slide-label">Rendering</p>
-        <p class="slide-big" aria-hidden="true"><span id="pct">0</span><small>%</small></p>
+        <div class="ring" aria-hidden="true">
+          <p class="slide-big"><span id="pct">0</span><small>%</small></p>
+        </div>
         <div class="meter" id="meter" role="progressbar" aria-label="Render progress"
              aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
         <p class="slide-foot">Drawing every frame of your year. This usually takes about a minute.</p>
@@ -180,6 +192,7 @@
 
   <script src="config.js"></script>
   <script src="app.js"></script>
+  <script src="fx.js" defer></script>
   <!-- Cloudflare Web Analytics: cookie-less page views; skipped on localhost -->
   <script>
     if (["wrapped.dfanso.dev", "dfanso.github.io"].includes(location.hostname)) {

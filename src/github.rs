@@ -1,0 +1,242 @@
+use crate::stats::{Day, RawData, Repo, range_end};
+use anyhow::{Context, Result, anyhow, bail};
+use chrono::NaiveDate;
+use serde_json::{Value, json};
+use std::process::Command;
+
+const ENDPOINT: &str = "https://api.github.com/graphql";
+
+const USER_QUERY: &str = "query($login:String!,$from:DateTime!,$to:DateTime!){ user(login:$login){ login name avatarUrl(size:400) contributionsCollection(from:$from,to:$to){ contributionCalendar{ weeks{ contributionDays{ date contributionCount contributionLevel }}}}}}";
+
+const REPOS_QUERY: &str = "query($login:String!,$after:String){ user(login:$login){ repositories(first:100, after:$after, ownerAffiliations:OWNER, isFork:false, privacy:PUBLIC){ pageInfo{hasNextPage endCursor} nodes{ stargazerCount languages(first:10, orderBy:{field:SIZE,direction:DESC}){ edges{ size node{name} }}}}}}";
+
+/// Token order: flag, `GITHUB_TOKEN`, then `gh auth token`.
+pub fn resolve_token(flag: Option<String>) -> Result<String> {
+    let clean = |t: String| Some(t.trim().to_string()).filter(|t| !t.is_empty());
+    if let Some(t) = flag.and_then(clean) {
+        return Ok(t);
+    }
+    if let Some(t) = std::env::var("GITHUB_TOKEN").ok().and_then(clean) {
+        return Ok(t);
+    }
+    if let Ok(out) = Command::new("gh").args(["auth", "token"]).output()
+        && out.status.success()
+        && let Some(t) = clean(String::from_utf8_lossy(&out.stdout).into_owned())
+    {
+        return Ok(t);
+    }
+    bail!("no GitHub token: pass --token, set GITHUB_TOKEN, or run 'gh auth login'")
+}
+
+pub fn year_range(year: i32, today: NaiveDate) -> (NaiveDate, NaiveDate) {
+    let start = NaiveDate::from_ymd_opt(year, 1, 1).unwrap_or(today);
+    (start, range_end(year, today))
+}
+
+pub fn fetch(login: &str, year: i32, token: &str, today: NaiveDate) -> Result<RawData> {
+    let client = reqwest::blocking::Client::builder()
+        .user_agent("commit-reel")
+        .build()?;
+    let (start, end) = year_range(year, today);
+    let from = format!("{}T00:00:00Z", start);
+    let to = format!("{}T23:59:59Z", end);
+
+    let user_json = gql(
+        &client,
+        token,
+        USER_QUERY,
+        json!({"login": login, "from": from, "to": to}),
+    )?;
+    let (login, name, avatar_url, days) = parse_user(&user_json)?;
+
+    let mut repos = Vec::new();
+    let mut after: Option<String> = None;
+    loop {
+        let page = gql(
+            &client,
+            token,
+            REPOS_QUERY,
+            json!({"login": login, "after": after}),
+        )?;
+        let (mut rs, next) = parse_repos_page(&page)?;
+        repos.append(&mut rs);
+        match next {
+            Some(c) => after = Some(c),
+            None => break,
+        }
+    }
+
+    let avatar = avatar_or_empty(download_avatar(&client, &avatar_url));
+
+    Ok(RawData { login, name, avatar, year, today, days, repos })
+}
+
+fn download_avatar(client: &reqwest::blocking::Client, url: &str) -> Result<Vec<u8>> {
+    let resp = client
+        .get(url)
+        .send()
+        .and_then(|r| r.error_for_status())
+        .context("downloading avatar")?;
+    Ok(resp.bytes().context("reading avatar")?.to_vec())
+}
+
+/// A failed avatar download is not fatal: warn and use an empty avatar (the slides draw
+/// a placeholder for it).
+fn avatar_or_empty(r: Result<Vec<u8>>) -> Vec<u8> {
+    r.unwrap_or_else(|e| {
+        eprintln!("warning: {e:#}; using a placeholder avatar");
+        Vec::new()
+    })
+}
+
+fn gql(client: &reqwest::blocking::Client, token: &str, query: &str, vars: Value) -> Result<Value> {
+    let resp = client
+        .post(ENDPOINT)
+        .header("Authorization", format!("bearer {token}"))
+        .json(&json!({"query": query, "variables": vars}))
+        .send()
+        .context("contacting GitHub")?;
+    if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
+        bail!("GitHub token rejected (401)");
+    }
+    let resp = resp.error_for_status().context("GitHub request failed")?;
+    resp.json().context("parsing GitHub response")
+}
+
+/// Turns a GraphQL `errors` array (or a null user) into a readable error.
+fn check_errors(json: &Value) -> Result<&Value> {
+    let user = &json["data"]["user"];
+    if let Some(errors) = json["errors"].as_array().filter(|e| !e.is_empty()) {
+        let msg_of = |e: &Value| e["message"].as_str().unwrap_or("unknown error").to_string();
+        if let Some(e) = errors.iter().find(|e| e["type"] == "NOT_FOUND") {
+            let m = msg_of(e);
+            let login = m
+                .split("login of '")
+                .nth(1)
+                .and_then(|r| r.split('\'').next())
+                .unwrap_or("?");
+            bail!("GitHub user '{login}' not found");
+        }
+        let all: Vec<String> = errors.iter().map(msg_of).collect();
+        bail!("GitHub API error: {}", all.join("; "));
+    }
+    if user.is_null() {
+        bail!("GitHub response contained no user");
+    }
+    Ok(user)
+}
+
+pub fn parse_user(json: &Value) -> Result<(String, Option<String>, String, Vec<Day>)> {
+    let user = check_errors(json)?;
+    let login = user["login"].as_str().ok_or_else(|| anyhow!("missing login"))?.to_string();
+    let name = user["name"].as_str().filter(|n| !n.is_empty()).map(String::from);
+    let avatar = user["avatarUrl"]
+        .as_str()
+        .ok_or_else(|| anyhow!("missing avatarUrl"))?
+        .to_string();
+    let weeks = user["contributionsCollection"]["contributionCalendar"]["weeks"]
+        .as_array()
+        .ok_or_else(|| anyhow!("missing contribution calendar"))?;
+    let mut days = Vec::new();
+    for w in weeks {
+        for d in w["contributionDays"].as_array().into_iter().flatten() {
+            let date = d["date"].as_str().ok_or_else(|| anyhow!("missing date"))?;
+            let date = NaiveDate::parse_from_str(date, "%Y-%m-%d")
+                .with_context(|| format!("bad date '{date}'"))?;
+            days.push(Day {
+                date,
+                count: d["contributionCount"].as_u64().unwrap_or(0) as u32,
+                level: level_of(d["contributionLevel"].as_str().unwrap_or("NONE")),
+            });
+        }
+    }
+    Ok((login, name, avatar, days))
+}
+
+fn level_of(s: &str) -> u8 {
+    match s {
+        "FIRST_QUARTILE" => 1,
+        "SECOND_QUARTILE" => 2,
+        "THIRD_QUARTILE" => 3,
+        "FOURTH_QUARTILE" => 4,
+        _ => 0,
+    }
+}
+
+pub fn parse_repos_page(json: &Value) -> Result<(Vec<Repo>, Option<String>)> {
+    let user = check_errors(json)?;
+    let repos = &user["repositories"];
+    let nodes = repos["nodes"].as_array().ok_or_else(|| anyhow!("missing repositories"))?;
+    let out = nodes
+        .iter()
+        .map(|n| Repo {
+            stars: n["stargazerCount"].as_u64().unwrap_or(0) as u32,
+            languages: n["languages"]["edges"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|e| Some((e["node"]["name"].as_str()?.to_string(), e["size"].as_u64()?)))
+                .collect(),
+        })
+        .collect();
+    let next = if repos["pageInfo"]["hasNextPage"].as_bool() == Some(true) {
+        repos["pageInfo"]["endCursor"].as_str().map(String::from)
+    } else {
+        None
+    };
+    Ok((out, next))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fx(s: &str) -> Value {
+        serde_json::from_str(s).unwrap()
+    }
+
+    #[test]
+    fn parses_user_fixture() {
+        let (login, name, url, days) =
+            parse_user(&fx(include_str!("../fixtures/graphql_user.json"))).unwrap();
+        assert_eq!(login, "octocat");
+        assert_eq!(name.as_deref(), Some("The Octocat"));
+        assert!(url.starts_with("https://"));
+        assert_eq!(days.len(), 5);
+        assert_eq!(days[0].level, 0);
+        assert_eq!(days[1].level, 2);
+        assert_eq!(days[2].level, 4);
+        assert_eq!(days[2].count, 9);
+    }
+
+    #[test]
+    fn avatar_failure_falls_back_to_empty() {
+        assert!(avatar_or_empty(Err(anyhow!("boom"))).is_empty());
+        assert_eq!(avatar_or_empty(Ok(vec![1, 2])), vec![1, 2]);
+    }
+
+    #[test]
+    fn paginates_repos() {
+        let (r1, c1) = parse_repos_page(&fx(include_str!("../fixtures/graphql_repos_p1.json"))).unwrap();
+        let (r2, c2) = parse_repos_page(&fx(include_str!("../fixtures/graphql_repos_p2.json"))).unwrap();
+        assert_eq!(c1.as_deref(), Some("CURSOR1"));
+        assert_eq!(c2, None);
+        assert_eq!(r1.len() + r2.len(), 3);
+        assert_eq!(r1[0].languages[0], ("Rust".to_string(), 900));
+    }
+
+    #[test]
+    fn unknown_user_error() {
+        let j = fx(include_str!("../fixtures/graphql_notfound.json"));
+        let e = parse_user(&j).unwrap_err().to_string();
+        assert!(e.contains("GitHub user 'x' not found"), "{e}");
+    }
+
+    #[test]
+    fn year_range_clamps_to_today() {
+        let t = NaiveDate::from_ymd_opt(2026, 12, 6).unwrap();
+        let d = |y, m, dd| NaiveDate::from_ymd_opt(y, m, dd).unwrap();
+        assert_eq!(year_range(2026, t), (d(2026, 1, 1), d(2026, 12, 6)));
+        assert_eq!(year_range(2025, t), (d(2025, 1, 1), d(2025, 12, 31)));
+    }
+}

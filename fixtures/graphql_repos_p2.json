@@ -1,0 +1,3 @@
+{"data":{"user":{"repositories":{"pageInfo":{"hasNextPage":false,"endCursor":"CURSOR2"},"nodes":[
+{"stargazerCount":5,"languages":{"edges":[{"size":50,"node":{"name":"Go"}}]}}
+]}}}}

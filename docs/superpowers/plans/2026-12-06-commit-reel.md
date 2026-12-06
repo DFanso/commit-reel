@@ -20,7 +20,6 @@
 - Header label text is `YEAR IN CODE`. No "git-wrapped.com", "Creem", ad, or UI-control elements anywhere.
 - Palette: lime `#d4ff3a`, green `#39d353`, blue `#2f3bff`, pink `#ff4fb0`, orange `#ff6a1f`, lavender `#c9b8ff`, black `#0b0b0b`, cream `#f3f1ec`.
 - Slide durations (s): year 4.5, intro 6.0, streak/commits/month/day/stars/languages 12.6 each, summary 10.0. Total 96.1 s; transitions overlap the slide boundaries and add no time.
-- Every commit message ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` (the user asked for this in this repo).
 
 ## Review Focus
 
@@ -263,7 +262,7 @@ The layout follows the spec's "Summary framing" and `docs/reference/bento-summar
 - Row 2: Best month (lavender), Best day (orange, 3-letter name), Stars (blue with white text and a sparkle).
 - Languages: a label, the top name on the right, a segmented bar in lime/pink/lavender/orange/blue order, and a legend with dots and `{name} {pct}%`.
 - Power level: an outlined pill with the label on the left and the tier on the right.
-- The contribution grid: dots by level (`#1a1a1a`, `#0e4429`, `#006d32`, `#26a641`, `#39d353`), with 255 cells left blank.
+- The contribution grid: dots by level (reference greens `#0f1f11`, `#17421e`, `#226f2f`, `#2da040`, `#39d353`), with 255 cells left blank.
 - Footer: `@login · {year}`.
 
 Animation over the first 3.5 s: tiles pop in staggered by 0.12 s, numbers count up, bars grow, the language bar fills, the pill pops, and the grid lights up in a diagonal sweep. Hold after that.

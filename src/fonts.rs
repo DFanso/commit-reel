@@ -43,6 +43,11 @@ pub fn db() -> &'static Arc<fontdb::Database> {
     })
 }
 
+/// Whether the bundled face for `fam` has a glyph for `c`.
+pub fn has_glyph(c: char, fam: Family) -> bool {
+    ttf_parser::Face::parse(fam.data(), 0).is_ok_and(|f| f.glyph_index(c).is_some())
+}
+
 /// Advance width in px of `text`, with the `wght` and `wdth` axes applied.
 pub fn measure(text: &str, fam: Family, weight: u16, stretch_pct: f32, size: f32) -> f32 {
     let Ok(mut face) = ttf_parser::Face::parse(fam.data(), 0) else {
@@ -51,11 +56,13 @@ pub fn measure(text: &str, fam: Family, weight: u16, stretch_pct: f32, size: f32
     let _ = face.set_variation(ttf_parser::Tag::from_bytes(b"wght"), weight as f32);
     let _ = face.set_variation(ttf_parser::Tag::from_bytes(b"wdth"), stretch_pct);
     let scale = size / face.units_per_em() as f32;
+    // A missing glyph renders as .notdef (glyph 0): count its advance, not zero.
+    let notdef = face.glyph_hor_advance(ttf_parser::GlyphId(0)).unwrap_or(0);
     text.chars()
         .map(|c| {
             face.glyph_index(c)
                 .and_then(|g| face.glyph_hor_advance(g))
-                .unwrap_or(0) as f32
+                .unwrap_or(notdef) as f32
                 * scale
         })
         .sum()
@@ -91,6 +98,13 @@ mod tests {
         let s = fit("Common Workflow Language", Family::Display, 800, 125.0, 120.0, 600.0);
         assert!(s < 120.0);
         assert!(measure("Common Workflow Language", Family::Display, 800, 125.0, s) <= 600.0);
+    }
+
+    #[test]
+    fn missing_glyph_has_width() {
+        assert!(!has_glyph('\u{738b}', Family::Display));
+        assert!(has_glyph('W', Family::Display));
+        assert!(measure("\u{738b}", Family::Display, 800, 100.0, 100.0) > 0.0);
     }
 
     #[test]

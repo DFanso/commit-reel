@@ -170,6 +170,18 @@ fn build_grid(raw: &RawData) -> Vec<[u8; 7]> {
     grid
 }
 
+/// First word of the profile name, minus characters the display face has no glyph for
+/// (CJK, emoji: they would render as tofu boxes). Falls back to `login` if nothing is left.
+fn display_name(name: Option<&str>, login: &str) -> String {
+    name.map(|n| {
+        n.chars()
+            .filter(|c| c.is_whitespace() || crate::fonts::has_glyph(*c, crate::fonts::Family::Display))
+            .collect::<String>()
+    })
+    .and_then(|n| n.split_whitespace().next().map(String::from))
+    .unwrap_or_else(|| login.to_string())
+}
+
 impl Stats {
     pub fn from_raw(raw: &RawData) -> Stats {
         let commits: u32 = raw.days.iter().map(|d| d.count).sum();
@@ -208,11 +220,11 @@ impl Stats {
             .filter(|(_, c)| **c > 0)
             .map(|(i, c)| (weekdays.iter().position(|x| x == c).unwrap_or(i), *c));
 
-        let first_word = raw.name.as_deref().and_then(|n| n.split_whitespace().next());
+        let display_name = display_name(raw.name.as_deref(), &raw.login);
 
         Stats {
             login: raw.login.clone(),
-            display_name: first_word.unwrap_or(&raw.login).to_string(),
+            display_name,
             year: raw.year,
             avatar: raw.avatar.clone(),
             commits,
@@ -260,6 +272,26 @@ mod tests {
 
     fn repo(langs: &[(&str, u64)]) -> Repo {
         Repo { stars: 1, languages: langs.iter().map(|(n, b)| (n.to_string(), *b)).collect() }
+    }
+
+    fn name_of(name: &str) -> String {
+        let mut r = raw(2026, d(2026, 3, 1), vec![], vec![]);
+        r.name = Some(name.into());
+        Stats::from_raw(&r).display_name
+    }
+
+    #[test]
+    fn display_name_drops_unsupported_glyphs() {
+        assert_eq!(name_of("\u{738b}\u{5c0f}\u{660e}"), "octo");
+        let n = name_of("Tom & \"Jerry\" <dev> \u{1f680}");
+        assert!(!n.contains('\u{1f680}') && n == n.trim(), "{n:?}");
+        assert_eq!(name_of("\u{1f680} Tom"), "Tom");
+        assert_eq!(name_of("Tom\u{1f680}"), "Tom");
+        // accented Latin and Vietnamese are in Archivo and kept
+        assert_eq!(name_of("\u{141}ukasz Zo\u{eb}"), "\u{141}ukasz");
+        assert_eq!(name_of("Nguy\u{1ec5}n"), "Nguy\u{1ec5}n");
+        // Archivo has no Cyrillic, so a Cyrillic-only name falls back to the login
+        assert_eq!(name_of("\u{41f}\u{435}\u{442}\u{440}"), "octo");
     }
 
     #[test]

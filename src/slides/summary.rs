@@ -13,8 +13,6 @@
 // moved up so the card is 510 tall) and
 // drawn scaled by `K` so it is 960 px wide with 60 px margins, below the chrome.
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
 
 use crate::anim::{ease_out_cubic, ease_out_expo, prog};
 use crate::fonts::{self, Family};
@@ -142,9 +140,9 @@ fn header(s: &Stats) -> String {
     } else {
         format!(
             "<clipPath id=\"sum-av\"><rect x=\"{x}\" y=\"{y}\" width=\"{sz}\" height=\"{sz}\" rx=\"9\"/></clipPath>\
-             <image href=\"data:image/png;base64,{}\" x=\"{x}\" y=\"{y}\" width=\"{sz}\" height=\"{sz}\" \
+             <image href=\"{}\" x=\"{x}\" y=\"{y}\" width=\"{sz}\" height=\"{sz}\" \
              preserveAspectRatio=\"xMidYMid slice\" clip-path=\"url(#sum-av)\"/>",
-            STANDARD.encode(&s.avatar)
+            svg::image_uri(&s.avatar)
         )
     };
     out += &big(94.3, 45.3, &format!("My {}", s.year), 27.0, TITLE_BOX, Anchor::Start, CREAM);

@@ -8,8 +8,6 @@
 //   0.8 s  handle and edition fade in with the avatar
 //   3.5 s  at rest until 5.9 s
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
 
 use crate::anim::{ease_out_back, ease_out_cubic, lerp, prog};
 use crate::fonts::{self, Family};
@@ -40,9 +38,9 @@ fn avatar(s: &Stats) -> String {
     } else {
         format!(
             "<clipPath id=\"av\"><rect x=\"{x}\" y=\"{y}\" width=\"{SZ}\" height=\"{SZ}\" rx=\"48\"/></clipPath>\
-             <image href=\"data:image/png;base64,{}\" x=\"{x}\" y=\"{y}\" width=\"{SZ}\" height=\"{SZ}\" \
+             <image href=\"{}\" x=\"{x}\" y=\"{y}\" width=\"{SZ}\" height=\"{SZ}\" \
              preserveAspectRatio=\"xMidYMid slice\" clip-path=\"url(#av)\"/>",
-            STANDARD.encode(&s.avatar)
+            svg::image_uri(&s.avatar)
         )
     };
     format!("{border}{inner}")
@@ -163,5 +161,15 @@ mod tests {
         let doc = svg::doc(&render(&s, 6.0));
         assert!(!doc.contains("<image"));
         usvg::Tree::from_str(&doc, &usvg::Options { fontdb: fonts::db().clone(), ..Default::default() }).unwrap();
+    }
+
+    /// GitHub serves JPEG avatars: they must render, not only PNGs.
+    #[test]
+    fn jpeg_avatar_renders() {
+        let mut s = sample();
+        s.avatar = std::fs::read("fixtures/avatar.jpg").unwrap(); // solid red
+        let pm = crate::render::rasterize(&svg::doc(&render(&s, 6.0))).unwrap();
+        let p = pm.pixel(80 + 220, 245 + 220).unwrap();
+        assert!(p.red() > 200 && p.green() < 60 && p.blue() < 60, "{p:?}");
     }
 }

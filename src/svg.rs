@@ -101,9 +101,30 @@ pub fn group(transform: &str, opacity: f32, body: &str) -> String {
     format!("<g transform=\"{}\" opacity=\"{opacity}\">{body}</g>", esc(transform))
 }
 
+/// A `data:` URI for raster image bytes, with the MIME type sniffed from the magic
+/// bytes (GitHub avatars are usually JPEG). Unknown formats are labelled PNG.
+pub fn image_uri(bytes: &[u8]) -> String {
+    use base64::Engine;
+    let mime = match bytes {
+        [0xff, 0xd8, 0xff, ..] => "image/jpeg",
+        [b'G', b'I', b'F', b'8', ..] => "image/gif",
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "image/webp",
+        _ => "image/png",
+    };
+    format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn image_uri_sniffs_format() {
+        assert!(image_uri(&[0xff, 0xd8, 0xff, 0xe0]).starts_with("data:image/jpeg;base64,"));
+        assert!(image_uri(b"\x89PNG\r\n\x1a\n").starts_with("data:image/png;base64,"));
+        assert!(image_uri(b"GIF89a").starts_with("data:image/gif;base64,"));
+        assert!(image_uri(b"RIFF\0\0\0\0WEBPVP8 ").starts_with("data:image/webp;base64,"));
+    }
 
     #[test]
     fn sparkle_is_a_closed_four_point_path() {

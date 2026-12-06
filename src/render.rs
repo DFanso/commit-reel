@@ -1,4 +1,13 @@
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
+use rayon::prelude::*;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use crate::stats::Stats;
+use crate::timeline;
+
 use resvg::{tiny_skia, usvg};
 
 /// Rasterise an SVG string to a pixmap using the bundled fonts.
@@ -14,6 +23,119 @@ pub fn rasterize(svg: &str) -> Result<tiny_skia::Pixmap> {
     Ok(pm)
 }
 
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Timings {
+    pub fetch: Duration,
+    pub render: Duration,
+    pub encode: Duration,
+}
+
+const CHUNK: usize = 64;
+
+/// Build an ffmpeg command, checking first that the binary can be run.
+fn ffmpeg_cmd(bin: &str) -> Result<Command> {
+    match Command::new(bin).arg("-version").output() {
+        Ok(_) => Ok(Command::new(bin)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => bail!("ffmpeg not found on PATH"),
+        Err(e) => Err(anyhow!(e).context("running ffmpeg")),
+    }
+}
+
+pub fn still(s: &Stats, out: &Path) -> Result<()> {
+    let pm = rasterize(&crate::scene::frame(s, timeline::total() - 0.001))?;
+    pm.save_png(out).with_context(|| format!("writing {}", out.display()))
+}
+
+pub fn video(s: &Stats, fps: u32, music: Option<&Path>, out: &Path) -> Result<Timings> {
+    let part = PathBuf::from(format!("{}.part", out.display()));
+    let res = video_to(s, fps, music, &part);
+    match res {
+        Ok(t) => {
+            std::fs::rename(&part, out)
+                .with_context(|| format!("renaming to {}", out.display()))?;
+            Ok(t)
+        }
+        Err(e) => {
+            let _ = std::fs::remove_file(&part);
+            Err(e)
+        }
+    }
+}
+
+fn video_to(s: &Stats, fps: u32, music: Option<&Path>, part: &Path) -> Result<Timings> {
+    anyhow::ensure!(fps > 0, "--fps must be at least 1");
+    let total = timeline::total();
+    let frames = (total * fps as f32).ceil() as usize;
+
+    let mut cmd = ffmpeg_cmd("ffmpeg")?;
+    cmd.args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", "1080x1920", "-r"])
+        .arg(fps.to_string())
+        .args(["-i", "-"]);
+    if let Some(m) = music {
+        cmd.args(["-stream_loop", "-1", "-i"])
+            .arg(m)
+            .arg("-af")
+            .arg(format!("afade=t=out:st={}:d=2", total - 2.0))
+            .args(["-c:a", "aac", "-b:a", "192k", "-shortest"]);
+    }
+    cmd.args(["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-f", "mp4"])
+        .arg(part)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    let mut child = cmd.spawn().context("spawning ffmpeg")?;
+    let mut stdin = child.stdin.take().context("ffmpeg stdin")?;
+    let mut stderr = child.stderr.take().context("ffmpeg stderr")?;
+    let err_thread = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = stderr.read_to_end(&mut buf);
+        String::from_utf8_lossy(&buf).into_owned()
+    });
+
+    let mut timings = Timings::default();
+    let mut write_err = None;
+    let mut start = 0;
+    while start < frames && write_err.is_none() {
+        let end = (start + CHUNK).min(frames);
+        let t0 = Instant::now();
+        let pixmaps: Result<Vec<_>> = (start..end)
+            .into_par_iter()
+            .map(|i| rasterize(&crate::scene::frame(s, i as f32 / fps as f32)))
+            .collect();
+        timings.render += t0.elapsed();
+        let pixmaps = match pixmaps {
+            Ok(p) => p,
+            Err(e) => {
+                drop(stdin);
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = err_thread.join();
+                return Err(e);
+            }
+        };
+        let t1 = Instant::now();
+        for pm in &pixmaps {
+            if let Err(e) = stdin.write_all(pm.data()) {
+                write_err = Some(e);
+                break;
+            }
+        }
+        timings.encode += t1.elapsed();
+        start = end;
+    }
+    drop(stdin);
+    let t2 = Instant::now();
+    let status = child.wait().context("waiting for ffmpeg")?;
+    timings.encode += t2.elapsed();
+    let log = err_thread.join().unwrap_or_default();
+    if !status.success() || write_err.is_some() {
+        let tail: Vec<&str> = log.lines().rev().take(15).collect();
+        let tail = tail.into_iter().rev().collect::<Vec<_>>().join("\n");
+        bail!("ffmpeg failed ({status}):\n{tail}");
+    }
+    Ok(timings)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -24,6 +146,12 @@ mod tests {
         );
         let pm = rasterize(&svg).unwrap();
         pm.pixels().iter().filter(|p| p.red() < 128).count()
+    }
+
+    #[test]
+    fn ffmpeg_missing_message() {
+        let e = ffmpeg_cmd("definitely-not-ffmpeg").unwrap_err().to_string();
+        assert!(e.contains("ffmpeg not found on PATH"), "{e}");
     }
 
     #[test]

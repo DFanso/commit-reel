@@ -28,6 +28,7 @@ pub fn test_config() -> Config {
         data_cap_bytes: 20_000_000_000,
         app_dir: std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".."),
         extra_env: Vec::new(),
+        d1: None,
     }
 }
 
@@ -42,5 +43,6 @@ pub fn test_state_with(verifier: Arc<dyn Verifier>, config: Config) -> AppState 
         config: Arc::new(config),
         verifier,
         cooldown: Arc::new(Cooldown::default()),
+        joblog: Arc::new(crate::joblog::JobLog::disabled()),
     }
 }

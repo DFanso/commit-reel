@@ -78,7 +78,7 @@ pub async fn create_job(
     }
     let ip = client_ip(&headers, peer);
     if !state.verifier.verify(&req.turnstile_token, &ip).await {
-        tracing::info!(login = %req.login, "job rejected: verification failed");
+        note(&state, "rejected: verification", &req, None, None);
         return err(StatusCode::FORBIDDEN, "verification failed, please retry");
     }
     let key = limit_key(&ip);
@@ -88,15 +88,15 @@ pub async fn create_job(
 
     // Cache hits and in-flight duplicates are free: no cooldown or limiter check.
     if let Some(found) = state.jobs.lookup(&req.login, year, &req.music) {
-        log_reuse(&req, year, &found);
+        log_reuse(&state, &req, year, &found);
         return submit_response(found);
     }
     if state.cooldown.active(now) {
-        tracing::info!(login = %req.login, "job rejected: github cooldown");
+        note(&state, "rejected: cooldown", &req, Some(year), None);
         return busy();
     }
     if let Err(wait) = state.limiter.check(&key, now) {
-        tracing::info!(login = %req.login, "job rejected: rate limited");
+        note(&state, "rejected: rate limited", &req, Some(year), None);
         let mut resp = err(
             StatusCode::TOO_MANY_REQUESTS,
             "too many renders from your network, try again later",
@@ -108,29 +108,35 @@ pub async fn create_job(
     }
     match state.jobs.submit(&req.login, year, &req.music, now) {
         Submit::Full => {
-            tracing::info!(login = %req.login, "job rejected: queue full");
+            note(&state, "rejected: queue full", &req, Some(year), None);
             busy()
         }
         Submit::New(v) => {
             state.limiter.record(&key, now);
-            tracing::info!(login = %req.login, year, music = %req.music, job = %v.id, "job submitted");
+            note(&state, "submitted", &req, Some(year), Some(&v.id));
             (StatusCode::ACCEPTED, Json(v)).into_response()
         }
         other => {
-            log_reuse(&req, year, &other);
+            log_reuse(&state, &req, year, &other);
             submit_response(other)
         }
     }
 }
 
-/// Logs a request answered by an existing job (cached or already rendering).
-fn log_reuse(req: &NewJob, year: i32, s: &Submit) {
-    let (kind, v) = match s {
-        Submit::Hit(v) => ("cached", v),
-        Submit::InFlight(v) => ("in flight", v),
+/// Records a job request outcome in the process log and the durable job log.
+fn note(state: &AppState, event: &'static str, req: &NewJob, year: Option<i32>, job: Option<&str>) {
+    tracing::info!(login = %req.login, year, music = %req.music, job, "job {event}");
+    state.joblog.record(event, &req.login, year, Some(&req.music), job);
+}
+
+/// Records a request answered by an existing job (cached or already rendering).
+fn log_reuse(state: &AppState, req: &NewJob, year: i32, s: &Submit) {
+    let (event, v) = match s {
+        Submit::Hit(v) => ("reused: cached", v),
+        Submit::InFlight(v) => ("reused: in flight", v),
         _ => return,
     };
-    tracing::info!(login = %req.login, year, music = %req.music, job = %v.id, "job reused ({kind})");
+    note(state, event, req, Some(year), Some(&v.id));
 }
 
 fn submit_response(s: Submit) -> Response {

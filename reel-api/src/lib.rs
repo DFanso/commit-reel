@@ -1,4 +1,5 @@
 pub mod config;
+pub mod joblog;
 pub mod jobs;
 pub mod limit;
 pub mod turnstile;
@@ -35,6 +36,7 @@ pub struct AppState {
     pub verifier: Arc<dyn Verifier>,
     pub jobs: Arc<Jobs>,
     pub cooldown: Arc<Cooldown>,
+    pub joblog: Arc<joblog::JobLog>,
 }
 
 fn origin_allowed(origin: &HeaderValue, allowed: &[String]) -> bool {

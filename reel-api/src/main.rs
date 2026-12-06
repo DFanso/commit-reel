@@ -35,6 +35,10 @@ async fn main() -> anyhow::Result<()> {
             config.turnstile_hostname.clone(),
         )),
         cooldown: Arc::new(reel_api::worker::Cooldown::default()),
+        joblog: Arc::new(match config.d1.clone() {
+            Some(d1) => reel_api::joblog::JobLog::d1(d1),
+            None => reel_api::joblog::JobLog::disabled(),
+        }),
         config: Arc::new(config),
     };
     tokio::spawn(reel_api::worker::run_worker(state.clone()));

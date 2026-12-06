@@ -66,7 +66,7 @@ fn video_from_fixture() {
     };
     assert_eq!(get("width") as u32, 1080);
     assert_eq!(get("height") as u32, 1920);
-    assert!((get("duration") - 73.9).abs() < 0.5, "{s}");
+    assert!((get("duration") - 60.1).abs() < 0.5, "{s}");
 }
 
 /// Run the binary in an empty cwd with no token and nothing on PATH (no `gh`, no ffmpeg),
@@ -113,7 +113,7 @@ fn progress_and_poster_with_video() {
     let poster_at = lines.iter().position(|l| *l == "poster ready").unwrap();
     let first_prog = lines.iter().position(|l| l.starts_with("progress ")).unwrap();
     assert!(poster_at < first_prog);
-    assert_eq!(*lines.iter().rev().find(|l| l.starts_with("progress ")).unwrap(), "progress 370/370"); // ceil(96.1 / 1.3 * 5)
+    assert_eq!(*lines.iter().rev().find(|l| l.starts_with("progress ")).unwrap(), "progress 301/301"); // ceil(96.1 / 1.6 * 5)
     assert_eq!(Pixmap::load_png(&png).unwrap().width(), 1080);
     assert!(mp4.exists());
 }

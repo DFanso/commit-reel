@@ -18,7 +18,7 @@ pub const TRANSITION: f32 = 0.6;
 
 /// Playback speed of the video relative to the slide timeline. The slides are timed
 /// against the reference recording; the encoded reel plays them this much faster.
-pub const SPEED: f32 = 1.3;
+pub const SPEED: f32 = 1.6;
 
 impl Slide {
     pub const ALL: [Slide; 9] = [
@@ -122,8 +122,8 @@ mod tests {
 
     #[test]
     fn video_is_sped_up() {
-        assert!((video_secs() - 96.1 / 1.3).abs() < 1e-3, "video = {}", video_secs());
-        assert!(video_secs() < 75.0);
+        assert!((video_secs() - 96.1 / 1.6).abs() < 1e-3, "video = {}", video_secs());
+        assert!((video_secs() - 60.0).abs() < 0.1);
         assert!((at_video(video_secs()) - total()).abs() < 1e-3);
     }
 

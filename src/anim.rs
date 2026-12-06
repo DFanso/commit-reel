@@ -29,6 +29,13 @@ pub fn ease_out_back(t: f32) -> f32 {
     1.0 + c3 * (t - 1.0).powi(3) + c1 * (t - 1.0).powi(2)
 }
 
+/// Exponential ease-out, normalised so that `ease_out_expo(1) == 1`. Front-loaded: the
+/// recording's stars and percentage count-ups cover ~75% of the value in the first fifth.
+pub fn ease_out_expo(t: f32) -> f32 {
+    let t = clamp01(t);
+    (1.0 - 2f32.powf(-10.0 * t)) / (1.0 - 2f32.powf(-10.0))
+}
+
 /// Damped spring response, normalised so that `spring(0) == 0` and `spring(1) == 1`.
 pub fn spring(t: f32) -> f32 {
     const K: f32 = 6.0;
@@ -48,7 +55,13 @@ pub fn prog(t: f32, start: f32, dur: f32) -> f32 {
 
 /// `value * ease_out_cubic(p)` rounded and formatted with comma thousands separators.
 pub fn count(value: u32, p: f32) -> String {
-    let n = (value as f64 * ease_out_cubic(p) as f64).round() as u64;
+    count_frac(value, ease_out_cubic(p))
+}
+
+/// `value * frac` rounded and formatted with comma thousands separators (`frac` is already
+/// eased, e.g. `ease_out_expo(p)`).
+pub fn count_frac(value: u32, frac: f32) -> String {
+    let n = (value as f64 * frac.clamp(0.0, 1.0) as f64).round() as u64;
     let digits = n.to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);
     for (i, c) in digits.chars().enumerate() {
@@ -76,16 +89,28 @@ mod tests {
     #[test]
     fn ease_bounds() {
         type Ease = fn(f32) -> f32;
-        let eases: [(&str, Ease); 4] = [
+        let eases: [(&str, Ease); 5] = [
             ("ease_out_cubic", ease_out_cubic),
             ("ease_in_out_cubic", ease_in_out_cubic),
             ("ease_out_back", ease_out_back),
             ("spring", spring),
+            ("ease_out_expo", ease_out_expo),
         ];
         for (name, f) in eases {
             assert!(f(0.0).abs() < 1e-4, "{name}(0) = {}", f(0.0));
             assert!((f(1.0) - 1.0).abs() < 1e-4, "{name}(1) = {}", f(1.0));
         }
+    }
+
+    #[test]
+    fn expo_is_front_loaded_and_count_frac_formats() {
+        // the stars/percent count-ups reach ~75% of the value a fifth of the way in
+        assert!((ease_out_expo(0.2) - 0.75).abs() < 0.01);
+        assert!(ease_out_expo(0.5) > ease_out_cubic(0.5));
+        assert_eq!(count_frac(2_500_000, 1.0), "2,500,000");
+        assert_eq!(count_frac(168, 0.5), "84");
+        assert_eq!(count_frac(168, 0.0), "0");
+        assert_eq!(count(10717, 0.5), count_frac(10717, ease_out_cubic(0.5)));
     }
 
     #[test]

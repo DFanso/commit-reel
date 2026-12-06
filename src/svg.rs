@@ -83,6 +83,20 @@ pub fn text(x: f32, y: f32, st: &TextStyle, content: &str) -> String {
     )
 }
 
+/// A 4-point sparkle centred on `(cx, cy)` with tip radius `r`: four tips joined by
+/// concave curves pulled towards the centre.
+pub fn sparkle(cx: f32, cy: f32, r: f32, fill: &str) -> String {
+    let k = r * 0.11;
+    let tip = [(0.0, -r), (r, 0.0), (0.0, r), (-r, 0.0)];
+    let ctl = [(k, -k), (k, k), (-k, k), (-k, -k)];
+    let mut d = format!("M{} {}", cx + tip[0].0, cy + tip[0].1);
+    for i in 0..4 {
+        let (c, n) = (ctl[i], tip[(i + 1) % 4]);
+        d += &format!(" Q{} {} {} {}", cx + c.0, cy + c.1, cx + n.0, cy + n.1);
+    }
+    format!("<path d=\"{d} Z\" fill=\"{}\"/>", esc(fill))
+}
+
 pub fn group(transform: &str, opacity: f32, body: &str) -> String {
     format!("<g transform=\"{}\" opacity=\"{opacity}\">{body}</g>", esc(transform))
 }
@@ -90,6 +104,16 @@ pub fn group(transform: &str, opacity: f32, body: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sparkle_is_a_closed_four_point_path() {
+        let p = sparkle(100.0, 200.0, 50.0, "#d4ff3a");
+        assert!(p.starts_with("<path d=\"M100 150 Q") && p.contains(" Z\" fill=\"#d4ff3a\""));
+        assert_eq!(p.matches('Q').count(), 4);
+        for tip in ["150 200", "100 250", "50 200"] {
+            assert!(p.contains(tip), "{tip}");
+        }
+    }
 
     #[test]
     fn escape_xml() {

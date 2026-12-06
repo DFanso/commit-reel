@@ -1,9 +1,10 @@
 //! Streak slide: label, three cross-fading lines, then the lime count-up reveal.
 // beats (reference offsets from slide start 13.6 s; transition occupies our first 0.6 s):
 //   0.8 s  pink tile pops in bottom-right (hard black shadow); "LONGEST STREAK" label fades in
-//   1.0 s  "Consistency is key..." (ref 1.0 s, visible until 3.0)
-//   3.0 s  "And you've been on fire."
-//   5.0 s  "Let's see your streak."
+//   1.0 s  "Consistency is key..." rolls in (ref 1.0 s)
+//   2.95 s "And you've been on fire." rolls in 2.85..3.05 (lines roll up one line pitch,
+//          cross-fading with no blank frame; clipped band as on Month/Day)
+//   4.95 s "Let's see your streak."  (rolls out 6.85..7.05)
 //   7.0 s  reveal: lime number counts up 0 -> N over 1.0 s (ref 46/63/70/72/73 at 7.0..8.0)
 //   7.0 s  "days straight." rises; 12 squares pop in from 7.1 s with a 0.04 s stagger
 //   7.25 s date range + "YOUR BEST RUN OF {year}" fade in
@@ -12,7 +13,7 @@
 
 use crate::anim::{count, ease_out_back, ease_out_cubic, prog};
 use crate::fonts::{self, Family};
-use crate::slides::{fade_window, rise, shadow_tile, style};
+use crate::slides::{clip_lines, rise, shadow_tile, style, swap_line};
 use crate::stats::Stats;
 use crate::svg::{self, Anchor};
 use crate::timeline::Slide;
@@ -21,6 +22,8 @@ use crate::timeline::Slide;
 pub const NUMBER_BOX: f32 = 900.0;
 
 const LIME: &str = "#d4ff3a";
+/// Intro lines roll by one line pitch.
+const ROLL: f32 = 85.0;
 
 fn date_range(s: &Stats) -> String {
     match (s.streak.days, s.streak.start, s.streak.end) {
@@ -42,16 +45,15 @@ pub fn render(s: &Stats, t: f32) -> String {
 
     // intro lines
     let body = style(Family::Display, 700, 108.0, 70.0, Anchor::Start, "#ffffff", 0.0);
+    let mut rolled = String::new();
     for (start, end, txt) in [
-        (1.0, 3.0, "Consistency is key..."),
-        (3.0, 5.0, "And you've been on fire."),
-        (5.0, 7.0, "Let's see your streak."),
+        (1.0, 2.95, "Consistency is key..."),
+        (2.95, 4.95, "And you've been on fire."),
+        (4.95, 6.95, "Let's see your streak."),
     ] {
-        let o = fade_window(t, start, end, 0.35);
-        if o > 0.0 {
-            out += &svg::group("", o, &svg::text(84.0, 484.0, &body, txt));
-        }
+        rolled += &swap_line(t, start, end, 0.2, ROLL, &svg::text(84.0, 484.0, &body, txt));
     }
+    out += &clip_lines("streak-lines", &rolled);
 
     // reveal
     let days = s.streak.days;
@@ -158,5 +160,26 @@ mod tests {
         parse(&render(&s, 12.6));
         let size = fonts::fit(&count(365, 1.0), Family::Display, 900, 125.0, 580.0, NUMBER_BOX);
         assert!(fonts::measure("365", Family::Display, 900, 125.0, size) <= NUMBER_BOX + 0.5);
+    }
+
+    /// Opacity of the innermost group enclosing the text `word` (0 if absent).
+    fn line_opacity(doc: &str, word: &str) -> f32 {
+        let Some(end) = doc.find(&format!(">{word}<")) else { return 0.0 };
+        let i = doc[..end].rfind("opacity=\"").unwrap() + 9;
+        doc[i..].split('"').next().unwrap().parse().unwrap()
+    }
+
+    #[test]
+    fn streak_lines_never_blank() {
+        // the intro lines cross-fade at each swap: no frame without a line
+        let s = sample();
+        let (a, b) = (1.2, 6.8);
+        let mut t: f32 = a;
+        while t <= b {
+            let doc = render(&s, t);
+            let o: f32 = ["Consistency is key...", "And you&apos;ve been on fire.", "Let&apos;s see your streak."].iter().map(|w| line_opacity(&doc, w)).sum();
+            assert!(o > 0.99, "blank at {t}: {o}");
+            t += 0.01;
+        }
     }
 }

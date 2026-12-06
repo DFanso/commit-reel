@@ -2,9 +2,10 @@
 // beats (reference offsets from slide start 26.2 s; transition occupies our first 0.6 s):
 //   0.8 s  outlined "commit git" rows (rotated -8 deg, stroke only) scroll left at constant
 //          speed for the whole slide; orange tile pops in bottom-left with hard shadow
-//   1.0 s  "You've been busy..." (ref 1.0 s, until 3.0)
-//   3.0 s  "Typing, clicking, / committing."
-//   5.0 s  "All those commits, / counted."
+//   1.0 s  "You've been busy..." rolls in (ref 1.0 s)
+//   2.95 s "Typing, clicking, / committing." rolls in 2.85..3.05 (blocks roll up one block
+//          height through a clipped band, cross-fading with no blank frame)
+//   4.95 s "All those commits, / counted."  (rolls out 6.85..7.05)
 //   7.0 s  reveal: "TOTAL COMMITS" label + number counts up over 1.5 s (7575 .. 10717 by 8.5)
 //   7.25 s "THAT'S A LOT / OF CODE SHIPPED" fades in bottom-right
 //   7.5 s  "Typing, clicking, / shipping. That's {avg} / commits a day." rises
@@ -12,7 +13,7 @@
 
 use crate::anim::{count, ease_out_cubic, prog};
 use crate::fonts::{self, Family};
-use crate::slides::{fade_window, rise, shadow_tile, style};
+use crate::slides::{clip_band, rise, shadow_tile, style, swap_line};
 use crate::stats::Stats;
 use crate::svg::{self, Anchor};
 use crate::timeline::Slide;
@@ -23,6 +24,10 @@ pub const NUMBER_BOX: f32 = 900.0;
 pub const SCROLL_SPEED: f32 = 70.0;
 
 const INK: &str = "#0b0b0b";
+/// Intro blocks roll by the two-line block height.
+const ROLL: f32 = 172.0;
+/// Band the intro lines roll through (the recording clips them at these edges).
+const LINES_BAND: (f32, f32) = (1186.0, 1440.0);
 
 /// Three rows of stroke-only text, seamless at any `t` (offset wraps by one unit width).
 fn pattern(t: f32) -> String {
@@ -47,17 +52,16 @@ pub fn render(s: &Stats, t: f32) -> String {
     out += &shadow_tile(s, Slide::Commits, t, 0.8);
 
     let body = style(Family::Display, 700, 108.0, 70.0, Anchor::Start, INK, 0.0);
+    let mut rolled = String::new();
     for (start, end, lines) in [
-        (1.0, 3.0, vec!["You've been busy..."]),
-        (3.0, 5.0, vec!["Typing, clicking,", "committing."]),
-        (5.0, 7.0, vec!["All those commits,", "counted."]),
+        (1.0, 2.95, vec!["You've been busy..."]),
+        (2.95, 4.95, vec!["Typing, clicking,", "committing."]),
+        (4.95, 6.95, vec!["All those commits,", "counted."]),
     ] {
-        let o = fade_window(t, start, end, 0.35);
-        if o > 0.0 {
-            let txt: String = lines.iter().enumerate().map(|(i, l)| svg::text(84.0, 1258.0 + i as f32 * 86.0, &body, l)).collect();
-            out += &svg::group("", o, &txt);
-        }
+        let txt: String = lines.iter().enumerate().map(|(i, l)| svg::text(84.0, 1258.0 + i as f32 * 86.0, &body, l)).collect();
+        rolled += &swap_line(t, start, end, 0.2, ROLL, &txt);
     }
+    out += &clip_band("commits-lines", LINES_BAND.0, LINES_BAND.1, &rolled);
 
     if t >= 7.0 {
         let ls = style(Family::Mono, 600, 100.0, 26.0, Anchor::Start, INK, 4.0);
@@ -138,5 +142,26 @@ mod tests {
         parse(&render(&s, 12.6));
         let size = fonts::fit(&count(2_500_000, 1.0), Family::Display, 900, 125.0, 220.0, NUMBER_BOX);
         assert!(fonts::measure("2,500,000", Family::Display, 900, 125.0, size) <= NUMBER_BOX + 0.5);
+    }
+
+    /// Opacity of the innermost group enclosing the text `word` (0 if absent).
+    fn line_opacity(doc: &str, word: &str) -> f32 {
+        let Some(end) = doc.find(&format!(">{word}<")) else { return 0.0 };
+        let i = doc[..end].rfind("opacity=\"").unwrap() + 9;
+        doc[i..].split('"').next().unwrap().parse().unwrap()
+    }
+
+    #[test]
+    fn commits_lines_never_blank() {
+        // the intro lines cross-fade at each swap: no frame without a line
+        let s = sample();
+        let (a, b) = (1.2, 6.8);
+        let mut t: f32 = a;
+        while t <= b {
+            let doc = render(&s, t);
+            let o: f32 = ["You&apos;ve been busy...", "Typing, clicking,", "All those commits,"].iter().map(|w| line_opacity(&doc, w)).sum();
+            assert!(o > 0.99, "blank at {t}: {o}");
+            t += 0.01;
+        }
     }
 }

@@ -4,7 +4,9 @@
 pub mod commits;
 pub mod day;
 pub mod intro;
+pub mod languages;
 pub mod month;
+pub mod stars;
 pub mod streak;
 pub mod year;
 
@@ -38,12 +40,6 @@ pub(crate) fn style(fam: Family, weight: u16, stretch: f32, size: f32, anchor: A
     TextStyle { family: fam, weight, stretch, size, fill: fill.into(), anchor, letter_spacing: ls, stroke: None }
 }
 
-/// Opacity of a line visible on `[start, end]` that fades in/out over `fade` seconds
-/// (full opacity at `end` boundary is not reached: the next line takes over).
-pub(crate) fn fade_window(t: f32, start: f32, end: f32, fade: f32) -> f32 {
-    crate::anim::prog(t, start, fade).min(1.0 - crate::anim::prog(t, end - fade, fade))
-}
-
 /// A line block that owns `[start, end]`: it fades in over `fade` s centred on `start` while
 /// rising `dy` px into place, and fades out over `fade` s centred on `end` while rolling up
 /// `dy` px with the same easing. Blocks sharing a boundary therefore cross-fade with no blank
@@ -65,10 +61,15 @@ pub(crate) const LINES_CLIP: (f32, f32) = (392.0, 600.0);
 
 /// `body` clipped to the full-width band `LINES_CLIP` (`id` must be unique per slide).
 pub(crate) fn clip_lines(id: &str, body: &str) -> String {
+    let (y0, y1) = LINES_CLIP;
+    clip_band(id, y0, y1, body)
+}
+
+/// `body` clipped to the full-width band `y0..y1` (`id` must be unique per slide).
+pub(crate) fn clip_band(id: &str, y0: f32, y1: f32, body: &str) -> String {
     if body.is_empty() {
         return String::new();
     }
-    let (y0, y1) = LINES_CLIP;
     format!(
         "<clipPath id=\"{id}\"><rect x=\"0\" y=\"{y0}\" width=\"1080\" height=\"{}\"/></clipPath><g clip-path=\"url(#{id})\">{body}</g>",
         y1 - y0
@@ -101,6 +102,8 @@ pub fn render(slide: Slide, s: &Stats, local: f32) -> String {
         Slide::Commits => return commits::render(s, local),
         Slide::Month => return month::render(s, local),
         Slide::Day => return day::render(s, local),
+        Slide::Stars => return stars::render(s, local),
+        Slide::Languages => return languages::render(s, local),
         _ => {}
     }
     let st = TextStyle {

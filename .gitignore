@@ -1,0 +1,5 @@
+/target
+/assets/music/*.mp3
+*.mp4
+/out
+/reference/

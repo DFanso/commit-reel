@@ -62,7 +62,11 @@ pub fn transition(s: &Stats, from: Slide, to: Slide, p: f32) -> String {
     )
 }
 
-/// Progress segments and the `YEAR IN CODE` label, drawn in `fg(slide)`.
+/// Where people can make their own reel; shown on every slide so a shared video or
+/// poster leads back to the site.
+pub const SITE: &str = "wrapped.dfanso.dev";
+
+/// Progress segments, the `YEAR IN CODE` label and the site address, drawn in `fg(slide)`.
 pub fn chrome(slide: Slide, index: usize, progress: f32) -> String {
     const N: usize = 9;
     const X0: f32 = 51.0;
@@ -98,6 +102,9 @@ pub fn chrome(slide: Slide, index: usize, progress: f32) -> String {
         stroke: None,
     };
     out += &svg::text(120.0, 130.0, &st, "YEAR IN CODE");
+    let site = TextStyle { anchor: Anchor::End, letter_spacing: 1.2, ..st };
+    // Right edge lines up with the progress bar's (1080 - X0).
+    out += &svg::text(1080.0 - X0, 130.0, &site, SITE);
     out
 }
 
@@ -158,6 +165,8 @@ mod tests {
         let c = chrome(Slide::Streak, 2, 0.5);
         assert_eq!(c.matches("<rect").count(), 13); // 9 tracks + 3 fills + square
         assert!(c.contains("YEAR IN CODE"));
+        assert!(c.contains(">wrapped.dfanso.dev<"), "site address on every slide");
+        assert!(c.contains("text-anchor=\"end\""));
         assert!(!c.contains("Music"));
     }
 

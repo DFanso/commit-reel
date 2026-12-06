@@ -8,7 +8,7 @@ window.REEL_CONFIG = (function () {
     };
   }
   return {
-    apiBase: "https://wrapped.dfanso.dev",
+    apiBase: "https://wrapped-api.dfanso.dev",
     turnstileSiteKey: "0x4AAAAAAGimS5wSkzICVFTL",
   };
 })();

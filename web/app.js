@@ -13,6 +13,7 @@
   // A submit is retried this many times (after 1 s, then 2 s) when the request fails.
   const SUBMIT_RETRIES = 2;
   const JOB_KEY = "commit-reel-job";
+  const SITE_URL = "https://wrapped.dfanso.dev";
 
   const $ = (id) => document.getElementById(id);
   const STEPS = ["idle", "queued", "rendering", "done"];
@@ -44,6 +45,11 @@
   let posterShown = false;
   let videoShown = false;
   let wakePoll = null; // runs the current poll's next tick right away
+  // Share: the video is fetched in the background once done, so tapping Share can open
+  // the share sheet straight away (iOS refuses a share that waits on a download).
+  let shareFile = null;     // File, once fetched
+  let shareGen = 0;         // bumps when a new job starts, so a stale fetch is dropped
+  let shareLogin = "";
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -100,6 +106,12 @@
     video.load();
     posterShown = false;
     videoShown = false;
+    shareGen++;
+    shareFile = null;
+    shareLogin = login;
+    $("share").hidden = true;
+    $("star-link").hidden = true;
+    setShareMsg("");
   }
 
   function showQueued(position) {
@@ -151,6 +163,83 @@
     video.src = videoUrl;
     $("dl-video").href = videoUrl;
     $("dl-video").hidden = false;
+    $("star-link").hidden = false;
+    prepareShare(videoUrl);
+  }
+
+  // ---------- Share ----------
+
+  function setShareMsg(text) { $("share-msg").textContent = text || ""; }
+
+  function reelYear() {
+    const now = new Date();
+    return now.getUTCMonth() === 0 ? now.getUTCFullYear() - 1 : now.getUTCFullYear();
+  }
+
+  function shareText() {
+    return "My " + reelYear() + " year in code \u{1F3AC} Make yours at " + SITE_URL;
+  }
+
+  // Can this browser put a video file in the share sheet?
+  function canShareFiles() {
+    try {
+      const probe = new File([new Blob([""], { type: "video/mp4" })], "probe.mp4", { type: "video/mp4" });
+      return Boolean(navigator.canShare && navigator.canShare({ files: [probe] }));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function prepareShare(videoUrl) {
+    const btn = $("share");
+    btn.hidden = false;
+    if (!canShareFiles()) {
+      btn.disabled = false;
+      btn.textContent = navigator.share ? "Share link" : "Copy link";
+      return;
+    }
+    const gen = shareGen;
+    btn.disabled = true;
+    btn.textContent = "Preparing share…";
+    fetch(videoUrl)
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+      .then((blob) => {
+        if (gen !== shareGen) return;
+        shareFile = new File([blob], shareLogin + "-" + reelYear() + ".mp4", { type: "video/mp4" });
+        btn.disabled = false;
+        btn.textContent = "Share";
+      })
+      .catch(() => {
+        if (gen !== shareGen) return;
+        btn.disabled = false; // fall back to sharing the link
+        btn.textContent = "Share link";
+      });
+  }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(shareText());
+      setShareMsg("Link copied. Paste it anywhere.");
+    } catch (_) {
+      setShareMsg("Share this: " + SITE_URL);
+    }
+  }
+
+  async function share() {
+    setShareMsg("");
+    const text = shareText();
+    try {
+      if (shareFile && navigator.canShare && navigator.canShare({ files: [shareFile] })) {
+        await navigator.share({ files: [shareFile], title: "My year in code", text: text });
+      } else if (navigator.share) {
+        await navigator.share({ title: "My year in code", text: text, url: SITE_URL });
+      } else {
+        await copyLink();
+      }
+    } catch (e) {
+      if (e && e.name === "AbortError") return; // closed the share sheet
+      await copyLink();
+    }
   }
 
   function showError(message) {
@@ -337,6 +426,7 @@
   })();
 
   form.addEventListener("submit", submit);
+  $("share").addEventListener("click", share);
   loginInput.addEventListener("input", function () {
     if (formMsg.classList.contains("is-error")) { setFormMsg(""); updateSubmit(); }
     loginInput.removeAttribute("aria-invalid");

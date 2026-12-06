@@ -19,12 +19,11 @@ pub fn resolve_token(flag: Option<String>) -> Result<String> {
     if let Some(t) = std::env::var("GITHUB_TOKEN").ok().and_then(clean) {
         return Ok(t);
     }
-    if let Ok(out) = Command::new("gh").args(["auth", "token"]).output() {
-        if out.status.success() {
-            if let Some(t) = clean(String::from_utf8_lossy(&out.stdout).into_owned()) {
-                return Ok(t);
-            }
-        }
+    if let Ok(out) = Command::new("gh").args(["auth", "token"]).output()
+        && out.status.success()
+        && let Some(t) = clean(String::from_utf8_lossy(&out.stdout).into_owned())
+    {
+        return Ok(t);
     }
     bail!("no GitHub token: pass --token, set GITHUB_TOKEN, or run 'gh auth login'")
 }
@@ -67,15 +66,27 @@ pub fn fetch(login: &str, year: i32, token: &str, today: NaiveDate) -> Result<Ra
         }
     }
 
-    let avatar = client
-        .get(&avatar_url)
-        .send()
-        .and_then(|r| r.error_for_status())
-        .context("downloading avatar")?
-        .bytes()?
-        .to_vec();
+    let avatar = avatar_or_empty(download_avatar(&client, &avatar_url));
 
     Ok(RawData { login, name, avatar, year, today, days, repos })
+}
+
+fn download_avatar(client: &reqwest::blocking::Client, url: &str) -> Result<Vec<u8>> {
+    let resp = client
+        .get(url)
+        .send()
+        .and_then(|r| r.error_for_status())
+        .context("downloading avatar")?;
+    Ok(resp.bytes().context("reading avatar")?.to_vec())
+}
+
+/// A failed avatar download is not fatal: warn and use an empty avatar (the slides draw
+/// a placeholder for it).
+fn avatar_or_empty(r: Result<Vec<u8>>) -> Vec<u8> {
+    r.unwrap_or_else(|e| {
+        eprintln!("warning: {e:#}; using a placeholder avatar");
+        Vec::new()
+    })
 }
 
 fn gql(client: &reqwest::blocking::Client, token: &str, query: &str, vars: Value) -> Result<Value> {
@@ -196,6 +207,12 @@ mod tests {
         assert_eq!(days[1].level, 2);
         assert_eq!(days[2].level, 4);
         assert_eq!(days[2].count, 9);
+    }
+
+    #[test]
+    fn avatar_failure_falls_back_to_empty() {
+        assert!(avatar_or_empty(Err(anyhow!("boom"))).is_empty());
+        assert_eq!(avatar_or_empty(Ok(vec![1, 2])), vec![1, 2]);
     }
 
     #[test]

@@ -27,7 +27,7 @@ const ENDPOINT: &str = "https://api.github.com/graphql";
 
 const USER_QUERY: &str = "query($login:String!,$from:DateTime!,$to:DateTime!){ user(login:$login){ login name avatarUrl(size:400) contributionsCollection(from:$from,to:$to){ contributionCalendar{ weeks{ contributionDays{ date contributionCount contributionLevel }}}}}}";
 
-const REPOS_QUERY: &str = "query($login:String!,$after:String){ user(login:$login){ repositories(first:100, after:$after, ownerAffiliations:OWNER, isFork:false, privacy:PUBLIC){ pageInfo{hasNextPage endCursor} nodes{ stargazerCount languages(first:10, orderBy:{field:SIZE,direction:DESC}){ edges{ size node{name} }}}}}}";
+const REPOS_QUERY: &str = "query($login:String!,$after:String){ user(login:$login){ repositories(first:100, after:$after, ownerAffiliations:OWNER, isFork:false, privacy:PUBLIC){ pageInfo{hasNextPage endCursor} nodes{ stargazerCount languages(first:10, orderBy:{field:SIZE,direction:DESC}){ edges{ size node{name color} }}}}}}";
 
 /// Token order: flag, `GITHUB_TOKEN`, then `gh auth token`.
 pub fn resolve_token(flag: Option<String>) -> Result<String> {
@@ -207,7 +207,10 @@ pub fn parse_repos_page(json: &Value) -> Result<(Vec<Repo>, Option<String>)> {
                 .as_array()
                 .into_iter()
                 .flatten()
-                .filter_map(|e| Some((e["node"]["name"].as_str()?.to_string(), e["size"].as_u64()?)))
+                .filter_map(|e| {
+                    let node = &e["node"];
+                    Some((node["name"].as_str()?.to_string(), e["size"].as_u64()?, node["color"].as_str().map(String::from)))
+                })
                 .collect(),
         })
         .collect();
@@ -254,7 +257,10 @@ mod tests {
         assert_eq!(c1.as_deref(), Some("CURSOR1"));
         assert_eq!(c2, None);
         assert_eq!(r1.len() + r2.len(), 3);
-        assert_eq!(r1[0].languages[0], ("Rust".to_string(), 900));
+        assert_eq!(r1[0].languages[0], ("Rust".to_string(), 900, Some("#dea584".to_string())));
+        assert_eq!(r1[0].languages[1].2.as_deref(), Some("#89e051"), "Shell");
+        assert_eq!(r2[0].languages[0].2.as_deref(), Some("#00ADD8"), "Go");
+        assert_eq!(r2[0].languages[1].2, None, "null colour stays None");
     }
 
     #[test]

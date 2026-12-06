@@ -46,23 +46,28 @@
   "languages": [
     {
       "name": "TypeScript",
-      "pct": 55.0
+      "pct": 55.0,
+      "color": "#3178c6"
     },
     {
       "name": "Rust",
-      "pct": 30.0
+      "pct": 30.0,
+      "color": "#dea584"
     },
     {
       "name": "C++",
-      "pct": 5.0
+      "pct": 5.0,
+      "color": "#f34b7d"
     },
     {
       "name": "Go",
-      "pct": 5.0
+      "pct": 5.0,
+      "color": "#00ADD8"
     },
     {
       "name": "Swift",
-      "pct": 5.0
+      "pct": 5.0,
+      "color": "#F05138"
     }
   ],
   "grid": [

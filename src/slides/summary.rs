@@ -64,7 +64,10 @@ const BLUE: &str = "#2f3bff";
 const EDGE: &str = "#2c2c2b";
 const OUTLINE: &str = "#c2c1bb";
 const SPARKLE: &str = "#e2e1f0";
-const SEGMENTS: [&str; 5] = [LIME, PINK, LAVENDER, ORANGE, BLUE];
+/// The language bar's track, also drawn between segments so dark colours (C `#555555`) stay apart.
+const BAR_BG: &str = "#1f1f1f";
+/// Gap between language segments, in card units (about 1.6 px on screen).
+const BAR_GAP: f32 = 0.5;
 /// The reference's grid tints: #39d353 at ~10 / 25 / 45 / 70 / 100% over black.
 const GRID: [&str; 5] = ["#0f1f11", "#17421e", "#226f2f", "#2da040", "#39d353"];
 const DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -220,13 +223,24 @@ fn languages(s: &Stats) -> String {
 
     let (bx, by, bw, bh) = (12.7, 331.7, 266.6, 12.0);
     let total: f32 = langs.iter().map(|l| l.pct.max(0.0)).sum();
-    let mut segs = svg::rect(bx, by, bw, bh, 0.0, "#1f1f1f");
+    let mut segs = svg::rect(bx, by, bw, bh, 0.0, BAR_BG);
     let mut x = bx;
     if total > 0.0 {
+        // each segment in its GitHub (linguist) colour, then a track-coloured gap at each boundary
+        let mut cuts = Vec::new();
         for (i, l) in langs.iter().enumerate() {
             let w = bw * l.pct.max(0.0) / total;
-            segs += &format!("<rect class=\"seg\" x=\"{x}\" y=\"{by}\" width=\"{w}\" height=\"{bh}\" fill=\"{}\"/>", SEGMENTS[i]);
+            segs += &format!("<rect class=\"seg\" x=\"{x}\" y=\"{by}\" width=\"{w}\" height=\"{bh}\" fill=\"{}\"/>", l.fill());
             x += w;
+            if i + 1 < langs.len() && w > 0.0 {
+                cuts.push(x);
+            }
+        }
+        for c in cuts {
+            segs += &format!(
+                "<rect class=\"gap\" x=\"{}\" y=\"{by}\" width=\"{BAR_GAP}\" height=\"{bh}\" fill=\"{BAR_BG}\"/>",
+                c - BAR_GAP / 2.0
+            );
         }
     }
     out += &format!(
@@ -237,8 +251,8 @@ fn languages(s: &Stats) -> String {
     let (size, items) = legend_layout(langs);
     let ls = style(Family::Mono, 500, 100.0, size, Anchor::Start, CREAM, 0.0);
     let dot = 6.7 * size / LEGEND_SIZE;
-    for (i, (x, y, txt)) in items.iter().enumerate() {
-        out += &svg::rect(*x, y - 0.5 - dot, dot, dot, 1.6, SEGMENTS[i]);
+    for (l, (x, y, txt)) in langs.iter().zip(&items) {
+        out += &svg::rect(*x, y - 0.5 - dot, dot, dot, 1.6, l.fill());
         out += &svg::text(x + 10.0, *y, &ls, txt);
     }
     out
@@ -466,6 +480,39 @@ mod tests {
     }
 
     #[test]
+    fn summary_languages_use_github_colours() {
+        let doc = render(&load("sample"), 10.0);
+        let fills: Vec<&str> = doc
+            .split("class=\"seg\"")
+            .skip(1)
+            .map(|r| r.split("fill=\"").nth(1).unwrap().split('"').next().unwrap())
+            .collect();
+        assert_eq!(fills, ["#3178c6", "#dea584", "#f34b7d", "#00ADD8", "#F05138"]);
+        for c in &fills {
+            // the segment and its legend dot
+            assert!(doc.matches(&format!("fill=\"{c}\"")).count() >= 2, "{c}");
+        }
+        for rank in [LIME, PINK, LAVENDER, ORANGE, BLUE] {
+            assert!(!fills.contains(&rank), "{rank}");
+        }
+        assert_eq!(doc.matches("class=\"gap\"").count(), 4, "a separator between each pair");
+        parse(&doc);
+    }
+
+    #[test]
+    fn summary_invalid_language_colour_falls_back() {
+        let mut s = load("sample");
+        s.languages[0].color = Some("red\"/><script/>".into());
+        s.languages[1].color = None;
+        s.languages[2].color = Some("#12345".into());
+        let doc = render(&s, 10.0);
+        assert!(!doc.contains("script") && !doc.contains("#12345\""));
+        let fb = format!("fill=\"{}\"", crate::stats::LANG_FALLBACK);
+        assert_eq!(doc.matches(&fb).count(), 6, "three segments and three legend dots");
+        parse(&doc);
+    }
+
+    #[test]
     fn summary_empty_stats() {
         let doc = render(&load("empty"), 10.0);
         assert_eq!(doc.matches(">\u{2014}<").count(), 3, "best month, best day and top language");
@@ -506,7 +553,7 @@ mod tests {
         let mut s = load("sample");
         s.languages = [("Common Workflow Language", 40.0), ("Jupyter Notebook", 20.0), ("Visual Basic .NET", 20.0), ("Dockerfile", 10.0), ("Vim Script", 10.0)]
             .iter()
-            .map(|(n, p)| crate::stats::Lang { name: n.to_string(), pct: *p })
+            .map(|(n, p)| crate::stats::Lang { name: n.to_string(), pct: *p, color: None })
             .collect();
         s
     }

@@ -249,3 +249,42 @@ async fn poster_before_ready_is_409() {
     assert_eq!(r.status(), StatusCode::CONFLICT);
     assert_eq!(r.json::<Value>().await.unwrap()["error"], "not ready");
 }
+
+/// Passes until switched off, then fails: models a Turnstile token that was already used.
+struct SwitchVerifier(Arc<std::sync::atomic::AtomicBool>);
+
+impl reel_api::turnstile::Verifier for SwitchVerifier {
+    fn verify(&self, _token: &str, _ip: &str) -> reel_api::turnstile::BoxFuture<'_, bool> {
+        let ok = self.0.load(std::sync::atomic::Ordering::SeqCst);
+        Box::pin(async move { ok })
+    }
+}
+
+/// A client that retries a submit whose response was lost resends the same, now spent,
+/// Turnstile token. If the first attempt created the job, the retry must get that job
+/// back instead of "verification failed"; anything that would start a new render still
+/// needs a valid token.
+#[tokio::test]
+async fn retried_submit_finds_existing_job_without_reverifying() {
+    let switch = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let state = test_state_with(Arc::new(SwitchVerifier(switch.clone())), fake_config("ok"));
+    tokio::spawn(run_worker(state.clone()));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        axum::serve(listener, app(state).into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
+    });
+    let c = Client::new();
+
+    let r = post(&c, &base, "retry", "lofi", "4.4.4.4").await;
+    assert_eq!(r.status(), StatusCode::ACCEPTED);
+    let id = r.json::<Value>().await.unwrap()["id"].as_str().unwrap().to_string();
+
+    switch.store(false, std::sync::atomic::Ordering::SeqCst);
+    let r = post(&c, &base, "Retry", "lofi", "4.4.4.4").await;
+    assert!(r.status().is_success(), "status {}", r.status());
+    assert_eq!(r.json::<Value>().await.unwrap()["id"], id.as_str());
+
+    let r = post(&c, &base, "someone-else", "lofi", "4.4.4.4").await;
+    assert_eq!(r.status(), StatusCode::FORBIDDEN);
+}

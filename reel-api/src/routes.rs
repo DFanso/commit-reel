@@ -76,21 +76,23 @@ pub async fn create_job(
     if !validate::music(&req.music) {
         return err(StatusCode::BAD_REQUEST, "invalid music");
     }
-    let ip = client_ip(&headers, peer);
-    if !state.verifier.verify(&req.turnstile_token, &ip).await {
-        note(&state, "rejected: verification", &req, None, None);
-        return err(StatusCode::FORBIDDEN, "verification failed, please retry");
-    }
-    let key = limit_key(&ip);
-    let now = Instant::now();
     let year = validate::render_year(chrono::Utc::now().date_naive());
-    let busy = || err(StatusCode::SERVICE_UNAVAILABLE, "busy, try again in a few minutes");
 
-    // Cache hits and in-flight duplicates are free: no cooldown or limiter check.
+    // Cache hits and in-flight duplicates are free: no Turnstile, cooldown or limiter
+    // check. They start no work, and a client retrying a submit whose response was lost
+    // resends a Turnstile token the first attempt already spent.
     if let Some(found) = state.jobs.lookup(&req.login, year, &req.music) {
         log_reuse(&state, &req, year, &found);
         return submit_response(found);
     }
+    let ip = client_ip(&headers, peer);
+    if !state.verifier.verify(&req.turnstile_token, &ip).await {
+        note(&state, "rejected: verification", &req, Some(year), None);
+        return err(StatusCode::FORBIDDEN, "verification failed, please retry");
+    }
+    let key = limit_key(&ip);
+    let now = Instant::now();
+    let busy = || err(StatusCode::SERVICE_UNAVAILABLE, "busy, try again in a few minutes");
     if state.cooldown.active(now) {
         note(&state, "rejected: cooldown", &req, Some(year), None);
         return busy();

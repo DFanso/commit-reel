@@ -156,7 +156,11 @@ mod tests {
         // Intro (dark chrome) -> Streak (white chrome), early in the transition.
         let t0 = 10.5;
         let early = frame(&s, t0 + 0.2);
-        assert!(!early.contains("#ffffff"), "white chrome while tile is partial");
+        // The intro slide itself legitimately draws white (avatar border); compare counts.
+        let body_white = slides::render(Slide::Intro, &s, Slide::Intro.duration())
+            .matches("#ffffff")
+            .count();
+        assert_eq!(early.matches("#ffffff").count(), body_white, "white chrome while tile is partial");
         assert_eq!(chrome_handoff(0.5), 0.0);
         assert!(chrome_handoff(1.0) > 0.999);
         let done = frame(&s, t0 + 0.7);

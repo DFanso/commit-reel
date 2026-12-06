@@ -1,6 +1,9 @@
 //! Per-slide rendering. Colours live here; slide bodies are placeholders until
 //! each slide is implemented.
 
+pub mod intro;
+pub mod year;
+
 use crate::stats::Stats;
 use crate::svg::{self, Anchor, TextStyle};
 use crate::fonts::Family;
@@ -28,7 +31,12 @@ pub fn fg(slide: Slide) -> &'static str {
 }
 
 /// Placeholder body: the slide name, centred.
-pub fn render(slide: Slide, _s: &Stats, _local: f32) -> String {
+pub fn render(slide: Slide, s: &Stats, local: f32) -> String {
+    match slide {
+        Slide::Year => return year::render(s, local),
+        Slide::Intro => return intro::render(s, local),
+        _ => {}
+    }
     let st = TextStyle {
         family: Family::Display,
         weight: 800,

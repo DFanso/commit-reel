@@ -145,6 +145,10 @@ recording (by default `reference/site-story.mp4`, local only and not in git)
 next to a render, with the loading screen and ad cut from the reference, and
 writes `out/compare.mp4` with a timestamp burned in.
 
+## License
+
+The code is [MIT](LICENSE). The bundled fonts and music keep their own licences, listed below.
+
 ## Credits
 
 Bundled fonts, all under the [SIL Open Font License 1.1](https://openfontlicense.org)

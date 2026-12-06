@@ -6,6 +6,7 @@
   <title>commit-reel: your year in code</title>
   <meta name="description" content="Turn a GitHub user's year into a vertical story video and a summary poster.">
   <meta name="theme-color" content="#0b0b0b">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%23d4ff3a%22/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=JetBrains+Mono:wght@400;700&display=swap">
@@ -52,27 +53,23 @@
       </fieldset>
 
       <div class="verify">
-        <!-- Mockup placeholder for the Cloudflare Turnstile widget (300x65). -->
-        <div id="turnstile" class="turnstile-mock" role="img" aria-label="Verification check (placeholder)">
-          <span class="ts-check" aria-hidden="true"></span>
-          <span class="ts-text">Success!</span>
-          <span class="ts-brand" aria-hidden="true"><b>CLOUDFLARE</b><small>Privacy · Terms</small></span>
-        </div>
+        <div id="turnstile" class="turnstile-slot"></div>
       </div>
 
-      <button class="btn btn-primary" id="submit" type="submit">Make my reel</button>
+      <p class="form-msg" id="form-msg" aria-live="polite"></p>
+      <button class="btn btn-primary" id="submit" type="submit" disabled>Make my reel</button>
     </form>
 
     <!-- Job summary: shown in queued, rendering and done states -->
     <section class="panel job" id="job" aria-label="Your reel">
-      <p class="job-who"><span class="job-login" id="job-login">@DFanso</span></p>
-      <p class="job-meta"><span id="job-music">Techno</span> soundtrack</p>
+      <p class="job-who"><span class="job-login" id="job-login"></span></p>
+      <p class="job-meta"><span id="job-music"></span> soundtrack</p>
       <div class="job-poster" id="job-poster-wait">
         <div class="poster-wait" aria-hidden="true"></div>
         <p class="poster-wait-text">Your poster appears here as soon as it is drawn, before the video finishes.</p>
       </div>
       <div class="job-poster" id="job-poster" hidden>
-        <img id="poster-img" src="" alt="Summary poster for the reel" width="1080" height="1920">
+        <img id="poster-img" alt="Summary poster for the reel" width="1080" height="1920">
         <div class="job-actions">
           <a class="btn btn-primary" id="dl-video" href="#" download hidden>Download video</a>
           <a class="btn btn-secondary" id="dl-poster" href="#" download>Download poster</a>
@@ -84,7 +81,7 @@
     <section class="stage" id="stage" aria-live="polite">
       <div class="slide slide-idle" data-for="idle">
         <p class="slide-label">Year in code</p>
-        <p class="slide-year" aria-hidden="true">20<br>26</p>
+        <p class="slide-year" id="slide-year" aria-hidden="true">20<br>26</p>
         <div class="grid" aria-hidden="true">
           <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
           <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
@@ -96,17 +93,17 @@
 
       <div class="slide slide-queued" data-for="queued">
         <p class="slide-label">Waiting to start</p>
-        <p class="slide-big" id="queue-pos" aria-hidden="true">3</p>
-        <p class="slide-title" id="queue-text">Position 3 in queue</p>
+        <p class="slide-big" id="queue-pos" aria-hidden="true">1</p>
+        <p class="slide-title" id="queue-text">Position 1 in queue</p>
         <div class="queue-row" id="queue-row" aria-hidden="true"></div>
         <p class="slide-foot">Reels render one at a time. This page updates on its own.</p>
       </div>
 
       <div class="slide slide-rendering" data-for="rendering">
         <p class="slide-label">Rendering</p>
-        <p class="slide-big" aria-hidden="true"><span id="pct">62</span><small>%</small></p>
+        <p class="slide-big" aria-hidden="true"><span id="pct">0</span><small>%</small></p>
         <div class="meter" id="meter" role="progressbar" aria-label="Render progress"
-             aria-valuemin="0" aria-valuemax="100" aria-valuenow="62"></div>
+             aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
         <p class="slide-foot">Drawing every frame of your year. This usually takes about a minute.</p>
       </div>
 
@@ -117,8 +114,8 @@
 
       <div class="slide slide-error" data-for="error" role="alert">
         <p class="slide-label">Render stopped</p>
-        <p class="slide-error-msg" id="error-msg">user not found</p>
-        <p class="slide-foot" id="error-hint">Check the spelling of the username, then try again.</p>
+        <p class="slide-error-msg" id="error-msg"></p>
+        <p class="slide-foot" id="error-hint"></p>
       </div>
     </section>
   </main>
@@ -135,9 +132,6 @@
     </div>
     <p class="foot-repo"><a href="https://github.com/DFanso/commit-reel">Source on GitHub</a></p>
   </footer>
-
-  <!-- MOCKUP ONLY: state switcher, removed in the wiring phase. -->
-  <nav class="mock-switch" id="mock-switch" aria-label="Mockup states"></nav>
 
   <script src="config.js"></script>
   <script src="app.js"></script>

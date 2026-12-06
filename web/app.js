@@ -399,10 +399,14 @@
   }
 
   window.onReelTurnstileLoad = function () {
+    // The flexible widget needs at least 300 px; tiny phones get the compact one instead.
+    const slot = $("turnstile");
+    const compact = slot.clientWidth < 300;
+    slot.classList.toggle("is-compact", compact);
     widgetId = window.turnstile.render("#turnstile", {
       sitekey: CFG.turnstileSiteKey,
       theme: "dark",
-      size: "flexible", // fills the form width (min 300 px) instead of a fixed 300 px box
+      size: compact ? "compact" : "flexible", // flexible fills the form width (min 300 px)
       callback: function (t) { token = t; updateSubmit(); },
       "expired-callback": function () { token = null; updateSubmit(); },
       "error-callback": function () {

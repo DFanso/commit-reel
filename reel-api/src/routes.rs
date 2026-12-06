@@ -1,0 +1,151 @@
+//! HTTP handlers for the job API.
+use std::{
+    net::SocketAddr,
+    time::{Duration, Instant},
+};
+
+use axum::{
+    Json,
+    body::Body,
+    extract::{ConnectInfo, Extension, Path, State, rejection::JsonRejection},
+    http::{HeaderMap, HeaderValue, Request, StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use serde::Deserialize;
+use serde_json::json;
+use tower::ServiceExt;
+use tower_http::services::ServeFile;
+
+use crate::{
+    AppState,
+    jobs::{Status, Submit},
+    validate,
+};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewJob {
+    login: String,
+    music: String,
+    turnstile_token: String,
+}
+
+fn err(code: StatusCode, msg: &str) -> Response {
+    (code, Json(json!({ "error": msg }))).into_response()
+}
+
+fn client_ip(headers: &HeaderMap, peer: Option<Extension<ConnectInfo<SocketAddr>>>) -> String {
+    headers
+        .get("cf-connecting-ip")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| peer.map(|Extension(ConnectInfo(a))| a.ip().to_string()))
+        .unwrap_or_else(|| "unknown".into())
+}
+
+fn retry_secs(d: Duration) -> u64 {
+    (d.as_secs() + u64::from(d.subsec_nanos() > 0)).max(1)
+}
+
+pub async fn create_job(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
+    body: Result<Json<NewJob>, JsonRejection>,
+) -> Response {
+    let Ok(Json(req)) = body else {
+        return err(StatusCode::BAD_REQUEST, "invalid request");
+    };
+    if !validate::login(&req.login) {
+        return err(StatusCode::BAD_REQUEST, "invalid username");
+    }
+    if !validate::music(&req.music) {
+        return err(StatusCode::BAD_REQUEST, "invalid music");
+    }
+    let ip = client_ip(&headers, peer);
+    if !state.verifier.verify(&req.turnstile_token, &ip).await {
+        return err(StatusCode::FORBIDDEN, "verification failed, please retry");
+    }
+    let now = Instant::now();
+    let year = validate::render_year(chrono::Utc::now().date_naive());
+    let busy = || err(StatusCode::SERVICE_UNAVAILABLE, "busy, try again in a few minutes");
+
+    // Cache hits and in-flight duplicates are free: no cooldown or limiter check.
+    if let Some(found) = state.jobs.lookup(&req.login, year, &req.music) {
+        return submit_response(found);
+    }
+    if state.cooldown.active(now) {
+        return busy();
+    }
+    if let Err(wait) = state.limiter.check(&ip, now) {
+        let mut resp = err(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many renders from your network, try again later",
+        );
+        if let Ok(v) = HeaderValue::from_str(&retry_secs(wait).to_string()) {
+            resp.headers_mut().insert(header::RETRY_AFTER, v);
+        }
+        return resp;
+    }
+    match state.jobs.submit(&req.login, year, &req.music, now) {
+        Submit::Full => busy(),
+        Submit::New(v) => {
+            state.limiter.record(&ip, now);
+            (StatusCode::ACCEPTED, Json(v)).into_response()
+        }
+        other => submit_response(other),
+    }
+}
+
+fn submit_response(s: Submit) -> Response {
+    match s {
+        Submit::Hit(v) => (StatusCode::OK, Json(v)).into_response(),
+        Submit::InFlight(v) | Submit::New(v) => (StatusCode::ACCEPTED, Json(v)).into_response(),
+        Submit::Full => err(StatusCode::SERVICE_UNAVAILABLE, "busy, try again in a few minutes"),
+    }
+}
+
+pub async fn get_job(State(state): State<AppState>, Path(id): Path<String>) -> Response {
+    match state.jobs.get(&id) {
+        Some(v) => Json(v).into_response(),
+        None => err(StatusCode::NOT_FOUND, "job not found or expired"),
+    }
+}
+
+pub async fn video(state: State<AppState>, id: Path<String>, req: Request<Body>) -> Response {
+    download(state, id, req, false).await
+}
+
+pub async fn poster(state: State<AppState>, id: Path<String>, req: Request<Body>) -> Response {
+    download(state, id, req, true).await
+}
+
+async fn download(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    req: Request<Body>,
+    poster: bool,
+) -> Response {
+    let (Some(view), Some(dir)) = (state.jobs.get(&id), state.jobs.dir(&id)) else {
+        return err(StatusCode::NOT_FOUND, "job not found or expired");
+    };
+    let ready = if poster { view.poster_ready } else { view.status == Status::Done };
+    if !ready {
+        return err(StatusCode::CONFLICT, "not ready");
+    }
+    let (file, mime, name) = if poster {
+        ("poster.png", "image/png", format!("{}-{}-poster.png", view.login, view.year))
+    } else {
+        ("video.mp4", "video/mp4", format!("{}-{}.mp4", view.login, view.year))
+    };
+    let Ok(resp) = ServeFile::new(dir.join(file)).oneshot(req).await;
+    let mut resp = resp.map(Body::new);
+    let h = resp.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
+    if let Ok(v) = HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")) {
+        h.insert(header::CONTENT_DISPOSITION, v);
+    }
+    resp
+}

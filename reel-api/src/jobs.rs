@@ -169,6 +169,14 @@ impl Jobs {
         Submit::New(v)
     }
 
+    /// Non-mutating cache lookup: the done or in-flight job for this key, if any.
+    pub fn lookup(&self, login: &str, year: i32, music: &str) -> Option<Submit> {
+        let key = Key { login_lc: login.to_ascii_lowercase(), year, music: music.to_string() };
+        let g = self.lock();
+        let v = g.view(g.cache.get(&key)?)?;
+        Some(if v.status == Status::Done { Submit::Hit(v) } else { Submit::InFlight(v) })
+    }
+
     pub fn get(&self, id: &str) -> Option<JobView> {
         self.lock().view(id)
     }

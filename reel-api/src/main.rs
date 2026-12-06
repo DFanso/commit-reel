@@ -20,15 +20,10 @@ async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
         .init();
-    // Jobs from before a restart are gone; wipe the contents (the dir itself may be a mount).
-    std::fs::create_dir_all(&config.data_dir)?;
-    for entry in std::fs::read_dir(&config.data_dir)? {
-        let path = entry?.path();
-        if path.is_dir() {
-            std::fs::remove_dir_all(&path)?;
-        } else {
-            std::fs::remove_file(&path)?;
-        }
+    // Jobs from before a restart are gone; clear their dirs (guarded against a bad DATA_DIR).
+    if let Err(e) = reel_api::sweep::clear_stale_jobs(&config.data_dir) {
+        eprintln!("error: {e}");
+        std::process::exit(1);
     }
     let bind = config.bind;
     let state = AppState {

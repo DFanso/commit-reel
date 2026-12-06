@@ -17,6 +17,26 @@ fn dir_size(p: &Path) -> u64 {
         .sum()
 }
 
+/// Removes job dirs left over from before a restart. Refuses a relative path or `/`, and
+/// only deletes direct children named like a job id (32 lower-case hex chars).
+pub fn clear_stale_jobs(data_dir: &Path) -> anyhow::Result<()> {
+    if !data_dir.is_absolute() || data_dir == Path::new("/") {
+        anyhow::bail!("refusing to use DATA_DIR {}: must be an absolute path other than /", data_dir.display());
+    }
+    std::fs::create_dir_all(data_dir)?;
+    for entry in std::fs::read_dir(data_dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let is_job = name
+            .to_str()
+            .is_some_and(|n| n.len() == 32 && n.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
+        if is_job && entry.file_type()?.is_dir() {
+            std::fs::remove_dir_all(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
 pub fn sweep_once(state: &AppState, now: Instant) {
     for dir in state.jobs.expire(now, state.config.ttl) {
         let _ = std::fs::remove_dir_all(dir);
@@ -85,5 +105,27 @@ mod tests {
         assert!(!b.exists());
         assert!(qdir.exists());
         assert!(state.jobs.get(&q.id).is_some());
+    }
+
+    #[test]
+    fn clear_stale_jobs_only_removes_job_dirs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path();
+        let job = p.join("0123456789abcdef0123456789abcdef");
+        let short = p.join("0123456789abcdef0123456789abcde");
+        std::fs::create_dir_all(job.join("sub")).unwrap();
+        std::fs::create_dir(p.join("keep")).unwrap();
+        std::fs::create_dir(&short).unwrap();
+        std::fs::write(p.join("notes.txt"), b"x").unwrap();
+        clear_stale_jobs(p).unwrap();
+        assert!(!job.exists());
+        assert!(p.join("keep").exists() && short.exists() && p.join("notes.txt").exists());
+    }
+
+    #[test]
+    fn clear_stale_jobs_refuses_root_and_relative() {
+        assert!(clear_stale_jobs(Path::new("/")).is_err());
+        assert!(clear_stale_jobs(Path::new("data")).is_err());
+        assert!(!Path::new("data").exists());
     }
 }

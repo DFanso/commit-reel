@@ -15,7 +15,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 2g
-    cpus: 6
+    cpus: 8
     logging:
       driver: json-file
       options: {max-size: 10m, max-file: "3"}

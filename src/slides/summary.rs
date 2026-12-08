@@ -434,7 +434,7 @@ mod tests {
     #[test]
     fn summary_final_values() {
         let doc = render(&load("sample"), 10.0);
-        for v in ["10,717", "73", "July", "Wed", "168", "TypeScript", "God Mode"] {
+        for v in ["10,717", "73", "July", "Wed", "168", "TypeScript", "Supernova"] {
             assert!(doc.contains(&format!(">{v}<")), "{v}");
         }
         for v in ["My 2026", "@DFanso", "10,717 contribs", "days in a row", "@DFanso \u{b7} 2026", "TypeScript 55%", "Swift 5%"] {
@@ -460,7 +460,7 @@ mod tests {
         // nothing before the entrance; then the whole card at once, rising and fading in
         assert!(!render(&s, ENTER - 0.05).contains("10,717"));
         let early = render(&s, ENTER + 0.03);
-        assert!(early.contains(">10,717<") && early.contains(">God Mode<"), "values are final from the first frame");
+        assert!(early.contains(">10,717<") && early.contains(">Supernova<"), "values are final from the first frame");
         let ty = |d: &str| -> f32 { d.split("translate(60 ").nth(1).unwrap().split(')').next().unwrap().parse().unwrap() };
         assert!(ty(&early) > ty(&render(&s, ENTER + 0.1)));
         assert!(ty(&render(&s, ENTER + 0.1)) > ty(&render(&s, 10.0)));

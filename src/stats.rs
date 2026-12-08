@@ -111,7 +111,7 @@ pub fn power_tier(contribs: u32) -> &'static str {
         100..=499 => "Shipping",
         500..=1999 => "Grinder",
         2000..=4999 => "Machine",
-        _ => "God Mode",
+        _ => "Supernova",
     }
 }
 
@@ -481,7 +481,7 @@ mod tests {
         assert_eq!(power_tier(499), "Shipping");
         assert_eq!(power_tier(500), "Grinder");
         assert_eq!(power_tier(2000), "Machine");
-        assert_eq!(power_tier(5000), "God Mode");
+        assert_eq!(power_tier(5000), "Supernova");
     }
 
     #[test]
